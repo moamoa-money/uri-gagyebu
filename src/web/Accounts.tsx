@@ -199,7 +199,7 @@ export function Accounts({ boot, onError, toast, go, reloadBoot }: { boot: Boot;
         {boot.featureLoan && <LoanSchedules boot={boot} onError={onError} toast={toast} reloadBoot={reloadBoot} />}
       </div>
 
-      <div className={`side-col ${edit || editInv ? 'as-modal' : ''}`} onClick={(e) => e.target === e.currentTarget && (setEdit(null), setEditInv(null), setAccDel(null))}>
+      <div className={`side-col ${edit || editInv ? 'as-modal' : 'side-empty'}`} onClick={(e) => e.target === e.currentTarget && (setEdit(null), setEditInv(null), setAccDel(null))}>
         {edit && (
           <div className="card sticky">
             <h3>{edit.id ? '통장 고치기' : '통장 추가'}</h3>

@@ -2,7 +2,7 @@
 // 구역마다 기준표(예산·실제·잔액·달성률·지난달·다음 달 예산) + 넘친 항목 원인 하나 + 피드백(필수)
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { addMonths, monthLabel, monthOf, shortDate } from '../shared/dates';
-import { leftLabel, parseAmount, rateText, verdictText, won, type BudgetLine, type MonthTotals } from '../shared/rules';
+import { eok, leftLabel, longCalc, parseAmount, pledgeAmountText, pledgeUp, rateText, verdictText, won, type BudgetLine, type MonthTotals } from '../shared/rules';
 import { type Group, type Recurring, type Tx } from '../shared/types';
 import { api } from './api';
 import type { Boot, Toast } from './data';
@@ -13,7 +13,7 @@ import { NoSpendMini, NoSpendStat } from './NoSpend';
 import { NewBadge } from './NewBadge';
 import { useStickers } from './Look';
 import { copyImage, saveImages } from './imageSave';
-import { CafeOptions, ShortImage, uptoOf, useCafePrefs, type ShortData } from './Roadmap';
+import { CafeOptions, inRows, ShortImage, uptoOf, useCafePrefs, type ShortData } from './Roadmap';
 import { LongImageFor, type LongData } from './LongRoadmap';
 
 type Line = BudgetLine & { prevActual: number };
@@ -33,6 +33,7 @@ interface ReviewData {
   pledges: Judged[];
   nextPledges: Judged[];
   nextBudgets: Record<string, number>;
+  nextLoanAdds?: Record<string, number>;
   raised: Record<string, { old: number | null; amount: number }>;
   nextNotes: { id: string; categoryId: string; month: string; title: string; amount: number; memo: string }[];
   thisNotes?: { id: string; categoryId: string; month: string; title: string; amount: number; memo: string }[];
@@ -79,8 +80,9 @@ export function Review({ boot, onError, toast, go, initialMonth }: { boot: Boot;
   useEffect(() => void load(), [load]);
   if (!d) return <p className="muted">불러오는 중…</p>;
 
-  const idx = STEPS.findIndex((s) => s.key === step);
-  const nextStep = () => setStep(STEPS[Math.min(idx + 1, STEPS.length - 1)].key);
+  const steps = STEPS;
+  const idx = Math.max(0, steps.findIndex((s) => s.key === step));
+  const nextStep = () => setStep(steps[Math.min(idx + 1, steps.length - 1)].key);
   const autoLines = (k: string) => itemLines(d, k);
   const filled = (k: string) => (d.notes[k] ?? '').trim().length > 0 || autoLines(k).length > 0;
 
@@ -98,7 +100,7 @@ export function Review({ boot, onError, toast, go, initialMonth }: { boot: Boot;
       </div>
       <NextMoneyNote d={d} boot={boot} go={go} onError={onError} reload={load} />
       <div className="steps">
-        {STEPS.map((s, i) => (
+        {steps.map((s, i) => (
           <button key={s.key} className={step === s.key ? 'on' : ''} onClick={() => setStep(s.key)}>
             <span className="no">{i + 1}</span> {s.label}
             {'note' in s && (filled(s.note) ? <span className="ok">✓</span> : 'optional' in s ? null : <span className="need" title="피드백이 비어 있어요">•</span>)}
@@ -121,14 +123,14 @@ export function Review({ boot, onError, toast, go, initialMonth }: { boot: Boot;
       {step === 'cafe' && <AllCafeImages d={d} boot={boot} filled={filled} toast={toast} onError={onError} month={month} />}
 
       {step === 'asset' && <Feedback month={month} section="asset" label="자산" required={false} value={d.notes.asset ?? ''} onSaved={(v) => setD({ ...d, notes: { ...d.notes, asset: v } })} onError={onError} />}
-      {'note' in STEPS[idx] && <Feedback key={`fb-${step}`} required={!('optional' in STEPS[idx])} auto={autoLines((STEPS[idx] as { note: string }).note)} month={month} section={(STEPS[idx] as { note: string }).note} label={STEPS[idx].label} value={d.notes[(STEPS[idx] as { note: string }).note] ?? ''} onSaved={(v) => setD({ ...d, notes: { ...d.notes, [(STEPS[idx] as { note: string }).note]: v } })} onError={onError} >
+      {'note' in steps[idx] && <Feedback key={`fb-${step}`} required={!('optional' in steps[idx])} auto={autoLines((steps[idx] as { note: string }).note)} month={month} section={(steps[idx] as { note: string }).note} label={steps[idx].label} value={d.notes[(steps[idx] as { note: string }).note] ?? ''} onSaved={(v) => setD({ ...d, notes: { ...d.notes, [(steps[idx] as { note: string }).note]: v } })} onError={onError} >
           {(step === 'var' || step === 'fix') && <NextBudgetNotes grp={step} d={d} onError={onError} setD={setD} />}
           {(step === 'var' || step === 'fix' || step === 'inc' || step === 'sav') && <SectionPledges grp={step} d={d} boot={boot} onError={onError} reload={load} />}
         </Feedback>}
-      {idx < STEPS.length - 1 && (
+      {idx < steps.length - 1 && (
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button className="btn main" onClick={nextStep}>
-            다음: {STEPS[idx + 1].label} →
+            다음: {steps[idx + 1].label} →
           </button>
         </div>
       )}
@@ -220,7 +222,7 @@ function PledgeBar({ grp, d, boot, onError, reload }: { grp: 'var' | 'fix' | 'in
       {mine.map((p) =>
         p.kind === 'num' ? (
           <span key={p.id} className="pl">
-            {catName(p.categoryId)} {won(p.limitAmount ?? 0)}원 이하 <span className="muted small">(실제 {won(p.actual ?? 0)})</span>{' '}
+            {pledgeAmountText(catName(p.categoryId), p.limitAmount ?? 0, boot.categories.find((c) => c.id === p.categoryId)?.grp)} <span className="muted small">(실제 {won(p.actual ?? 0)})</span>{' '}
             <span className={p.auto === 'kept' ? 'good' : p.auto === 'missed' ? 'bad' : 'muted'}>{p.auto === 'kept' ? '지킴' : p.auto === 'missed' ? '못 지킴' : '진행 중'}</span>
           </span>
         ) : (
@@ -597,9 +599,11 @@ function NoteInput({ value, placeholder, onSave }: { value: string; placeholder:
 
 // ---------- ④⑤ 수입 · 저축·투자: 계획 대비 달성 ----------
 function GoalSection({ grp, d, boot, onError, reload, toast }: { grp: 'inc' | 'sav'; d: ReviewData; boot: Boot; onError: (e: unknown) => void; reload: () => void; toast: Toast }) {
+  // 칸에 넣는 금액 = 다음 달 계획 전체. 상환표 원금이 저절로 더해지는 카테고리는 그만큼 빼고 저장 (두 번 더해지지 않게)
   const setNext = async (categoryId: string, amount: number) => {
     try {
-      await api('/budgets', { categoryId, month: d.next, amount, reason: 'review' });
+      const loan = d.nextLoanAdds?.[categoryId] ?? 0;
+      await api('/budgets', { categoryId, month: d.next, amount: Math.max(0, amount - loan), reason: 'review' });
       toast(`${Number(d.next.slice(5))}월 계획을 ${won(amount)}원으로 정했어요`);
       reload();
     } catch (e) {
@@ -678,6 +682,7 @@ function GoalSection({ grp, d, boot, onError, reload, toast }: { grp: 'inc' | 's
                 </td>
                 <td className="r nextb">
                   <NextBudget value={d.nextBudgets[l.category.id] ?? l.category.budget} changed={d.raised[l.category.id]} onSave={(n) => setNext(l.category.id, n)} onUndo={() => undoNext(l.category.id)} />
+                  {(d.nextLoanAdds?.[l.category.id] ?? 0) > 0 && <div className="muted small">상환표 원금 {won(d.nextLoanAdds![l.category.id])}원 포함</div>}
                 </td>
               </tr>
             ))}
@@ -1060,6 +1065,8 @@ function CafeImage({ d, boot, filled, toast, onError }: { d: ReviewData; boot: B
   const sticker = stickers.find((x) => x.id === stickerId)?.data ?? null;
   const [withNs, setWithNsState] = useState(() => localStorage.getItem('gb_cafe_nospend') === '1'); // 무지출 달력 넣기 (고른 것 기억)
   const setWithNs = (v: boolean) => (localStorage.setItem('gb_cafe_nospend', v ? '1' : '0'), setWithNsState(v));
+  const [withAsset, setWithAssetState] = useState(() => localStorage.getItem('gb_cafe_asset') === '1'); // 자산 추이 넣기 (고른 것 기억)
+  const setWithAsset = (v: boolean) => (localStorage.setItem('gb_cafe_asset', v ? '1' : '0'), setWithAssetState(v));
   const ref = useRef<HTMLDivElement>(null);
   const prefs = useCafePrefs();
   const [busy, setBusy] = useState(false);
@@ -1084,6 +1091,7 @@ function CafeImage({ d, boot, filled, toast, onError }: { d: ReviewData; boot: B
     ['고정지출', keysOf('fix')],
     ['수입', [...keysOf('inc'), 'tile:수입']],
     ['저축·투자', [...keysOf('sav'), 'tile:저축·투자']],
+    ...(withAsset ? ([['자산 추이', ASSET_KEYS]] as [string, string[]][]) : []),
   ];
   const need = (['var', 'fix', 'inc', 'sav'] as const).filter((k) => !filled(k));
   const names: Record<string, string> = { var: '변동지출', fix: '고정지출', inc: '수입', sav: '저축·투자' };
@@ -1259,6 +1267,9 @@ function CafeImage({ d, boot, filled, toast, onError }: { d: ReviewData; boot: B
             <input type="checkbox" checked={withNs} onChange={(e) => setWithNs(e.target.checked)} /> 무지출 달력 넣기 <NewBadge id="cafe-nospend" />
           </label>
         )}
+        <label className="check small" style={{ marginTop: 6 }}>
+          <input type="checkbox" checked={withAsset} onChange={(e) => setWithAsset(e.target.checked)} /> 자산 추이 넣기
+        </label>
         {need.length > 0 && <p className="warn small">아직 비어 있는 피드백: {need.map((k) => names[k]).join(' · ')} (비어 있어도 만들 수는 있어요)</p>}
       </div>
       <div className="cf-wrap">
@@ -1304,6 +1315,7 @@ function CafeImage({ d, boot, filled, toast, onError }: { d: ReviewData; boot: B
           {section('fix')}
           {section('inc')}
           {section('sav')}
+          {withAsset && <CafeAssets month={d.month} note={d.notes.asset ?? ''} onError={onError} M={M} />}
           {d.nextPledges.length > 0 && <CafePledges title={`${Number(d.next.slice(5))}월 다짐`} list={d.nextPledges} boot={boot} />}
           <div className="cf-foot">단위 원</div>
         </div>
@@ -1312,11 +1324,60 @@ function CafeImage({ d, boot, filled, toast, onError }: { d: ReviewData; boot: B
   );
 }
 
-// 피드백 안: 이 구역의 다음 달 다짐 (변동·고정은 금액 다짐도, 수입·저축은 글 다짐)
+// 카페 이미지 ①에 넣는 자산 추이 (고른 사람만): 순자산·모은 자산·남은 대출 + 전달 대비, 1년 모은 자산 그래프, 자산 피드백
+const ASSET_KEYS = ['asset:net', 'asset:net:d', 'asset:assets', 'asset:assets:d', 'asset:loan', 'asset:loan:d', 'asset:chart'];
+type MaskFn = (p: { k: string; children: React.ReactNode; className?: string }) => React.ReactElement;
+function CafeAssets({ month, note, onError, M }: { month: string; note: string; onError: (e: unknown) => void; M: MaskFn }) {
+  const [a, setA] = useState<AssetData | null>(null);
+  useEffect(() => void api<AssetData>(`/assets?upto=${month}`).then(setA).catch(onError), [month, onError]);
+  if (!a || a.months.length === 0) return null;
+  const ex = new Set(a.exclude ?? []);
+  const rows = a.months.map((r) => {
+    const sum = { live: 0, save: 0, loan: 0 };
+    for (const acc of a.accounts) if (!ex.has(acc.id)) sum[acc.group] += r.byAccount[acc.id] ?? 0;
+    return { month: r.month, assets: sum.live + sum.save, loan: -sum.loan, net: sum.live + sum.save + sum.loan };
+  });
+  const now = rows[rows.length - 1];
+  const prev = rows[rows.length - 2];
+  const dd = (n: number) => `${n >= 0 ? '+' : '−'}${won(Math.abs(n))}`;
+  const tile = (key: string, name: string, v: number, p?: number, lowerGood = false) => (
+    <div className="cf-tile">
+      <small>{name}</small>
+      <b>
+        <M k={`asset:${key}`}>{won(v)}</M>
+      </b>
+      {p !== undefined && (
+        <em className={(v - p >= 0) !== lowerGood ? 'good' : 'bad'}>
+          전달보다 <M k={`asset:${key}:d`}>{dd(v - p)}</M>
+        </em>
+      )}
+    </div>
+  );
+  return (
+    <div className="cf-sec cf-assets">
+      <div className="cf-sechead">
+        <b>자산 추이</b>
+        <span>{Number(month.slice(5))}월 말 기준</span>
+      </div>
+      <div className="cf-tiles three">
+        {tile('net', '순자산', now.net, prev?.net)}
+        {tile('assets', '모은 자산', now.assets, prev?.assets)}
+        {tile('loan', '남은 대출', now.loan, prev?.loan, true)}
+      </div>
+      {rows.length > 1 && (
+        <M k="asset:chart" className="cf-chart">
+          <LineChart points={rows.map((r) => ({ label: `${Number(r.month.slice(5))}월`, value: r.assets }))} color="var(--accent)" height={170} valueText={(n) => `${won(n)}원`} />
+        </M>
+      )}
+      {note.trim() && <div className="cf-fb">{note}</div>}
+    </div>
+  );
+}
+
+// 피드백 안: 이 구역의 다음 달 다짐 (글 다짐 또는 금액 다짐 — 지출은 '이하', 수입·저축은 '이상')
 function SectionPledges({ grp, d, boot, onError, reload }: { grp: 'var' | 'fix' | 'inc' | 'sav'; d: ReviewData; boot: Boot; onError: (e: unknown) => void; reload: () => void }) {
-  const spend = grp === 'var' || grp === 'fix';
   const mine = d.nextPledges.filter((p) => p.section === grp || (!p.section && p.kind === 'num' && boot.categories.find((c) => c.id === p.categoryId)?.grp === grp));
-  const cats = boot.categories.filter((c) => c.grp === grp && !c.hidden);
+  const cats = boot.categories.filter((c) => (grp === 'sav' ? c.grp === 'sav' || c.grp === 'inv' : c.grp === grp) && !c.hidden);
   const [kind, setKind] = useState<'num' | 'text'>('text');
   const [cid, setCid] = useState('');
   const [amt, setAmt] = useState('');
@@ -1346,14 +1407,14 @@ function SectionPledges({ grp, d, boot, onError, reload }: { grp: 'var' | 'fix' 
       <div className="fbtitle">{m}월 다짐</div>
       {mine.map((p) => (
         <div key={p.id} className="row small" style={{ padding: '2px 0' }}>
-          · {p.kind === 'num' ? <>{catName(p.categoryId)} <b>{won(p.limitAmount ?? 0)}원 이하</b> <span className="muted">(자동 판정)</span></> : p.body}
+          · {p.kind === 'num' ? <><b>{pledgeAmountText(catName(p.categoryId), p.limitAmount ?? 0, boot.categories.find((c) => c.id === p.categoryId)?.grp)}</b> <span className="muted">(자동 판정)</span></> : p.body}
           <a className="click muted" onClick={() => del(p.id)}>
             ✕
           </a>
         </div>
       ))}
       <div className="row small" style={{ marginTop: 4 }}>
-        {spend && (
+        {(
           <span className="seg">
             <button className={kind === 'text' ? 'on' : ''} onClick={() => setKind('text')}>
               글
@@ -1363,7 +1424,7 @@ function SectionPledges({ grp, d, boot, onError, reload }: { grp: 'var' | 'fix' 
             </button>
           </span>
         )}
-        {spend && kind === 'num' ? (
+        {kind === 'num' ? (
           <>
             <select className="text sm" value={cid || cats[0]?.id} onChange={(e) => setCid(e.target.value)}>
               {cats.map((c) => (
@@ -1373,7 +1434,7 @@ function SectionPledges({ grp, d, boot, onError, reload }: { grp: 'var' | 'fix' 
               ))}
             </select>
             <input className="text sm" style={{ width: 110, textAlign: 'right' }} inputMode="numeric" placeholder="금액" value={amt} onChange={(e) => { const v = parseAmount(e.target.value); setAmt(v === null ? '' : won(v)); }} onKeyDown={(e) => e.key === 'Enter' && add()} />
-            <span>원 이하로</span>
+            <span>{pledgeUp(grp) ? '원 이상' : '원 이하로'}</span>
           </>
         ) : (
           <input className="text sm" style={{ flex: 1, minWidth: 260 }} placeholder={grp === 'inc' ? '예: 부수입 통장 따로 모으기' : grp === 'sav' ? '예: 미국주식 매달 50만 꼭 넣기' : '예: 커피캡슐 대신 집에서 내려 마시기'} value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
@@ -1402,6 +1463,7 @@ function ShortStep({ month, boot, toast, onError, go }: { month: string; boot: B
         </a>
         에서 고쳐요.
       </p>
+      <GoalBars d={d} upto={upto} month={month} />
       <ShortImage d={d} upto={upto} boot={boot} toast={toast} onError={onError} />
       <Feedback required={false} month={month} section="short" label="단기로드맵" value={d.notes[month] ?? ''} onSaved={(v) => setD({ ...d, notes: { ...d.notes, [month]: v } })} onError={onError} />
     </>
@@ -1437,7 +1499,7 @@ function CafePledges({ title, list, boot, result = false }: { title: string; lis
                 const st = p.kind === 'num' ? p.auto : p.result;
                 return (
                   <div key={p.id} className="cf-plitem">
-                    <span>· {p.kind === 'num' ? `${catOf(p.categoryId)?.name ?? ''} ${won(p.limitAmount ?? 0)}원 이하` : p.body}</span>
+                    <span>· {p.kind === 'num' ? pledgeAmountText(catOf(p.categoryId)?.name ?? '', p.limitAmount ?? 0, catOf(p.categoryId)?.grp) : p.body}</span>
                     {result && <span className={`cf-res ${st === 'kept' ? 'kept' : st === 'missed' ? 'missed' : ''}`}>{st === 'kept' ? '지킴' : st === 'missed' ? '못 지킴' : '—'}</span>}
                   </div>
                 );
@@ -1521,6 +1583,127 @@ function NextPlanBar({ d, boot, step }: { d: ReviewData; boot: Boot; step: 'var'
           목표 저축 = 수입 − 고정지출 − 변동지출. 목표 저축과 저축·투자 계획이 같으면 딱 맞아요. 금액은 각 단계 표의 '{m}월 계획(예산)' 칸에서 고쳐요.
         </p>
       </details>
+    </div>
+  );
+}
+
+// 단기로드맵 위: 달마다 저축·투자 목표(계획) 대비 실제로 넣은 돈 — 목표를 넘겼는지 한눈에
+function GoalBars({ d, upto, month }: { d: ShortData; upto: number; month: string }) {
+  // 1월부터 쌓인 저축·투자 합계 (한 가지 색) + 올해 목표 곧은 선 하나
+  const rs = inRows(d);
+  const goal = d.target > 0 ? d.target : rs.reduce((n, r) => n + r.plan.reduce((x, y) => x + (y ?? 0), 0), 0);
+  const mon = Array.from({ length: 12 }, (_, i) => (i < upto ? rs.reduce((n, r) => n + (r.actual[i] ?? 0), 0) : 0));
+  let run = 0;
+  const tot = mon.map((n) => (run += n));
+  const max = Math.max(1, goal, ...tot) * 1.1;
+  const cur = Number(month.slice(5)) - 1;
+  const man = (n: number) => Math.round(n / 10000).toLocaleString('ko-KR');
+  const pct = goal > 0 && tot[cur] ? Math.round((tot[cur] / goal) * 100) : null;
+  return (
+    <div className="card goalbars">
+      <h3 className="row">
+        올해 모은 저축·투자
+        {pct !== null && <span className="ra-pct">{pct}%</span>}
+        <span className="spacer" />
+        {goal > 0 && (
+          <span className="ra-legend">
+            <span>
+              <i className="prevc" />
+              누적 금액
+            </span>
+            <span>
+              <i className="nowc" />
+              월 저축액
+            </span>
+            <span>
+              <i className="ln" />
+              올해 목표 {man(goal)}만
+            </span>
+          </span>
+        )}
+      </h3>
+      <div className="ra-bars">
+        {goal > 0 && <div className="ra-goal" style={{ bottom: `calc(36px + 34px + (100% - 36px - 34px) * ${goal / max})` }} />}
+        {tot.map((t, i) => (
+          <div key={i} className={`ra-b ${i === cur ? 'now' : ''}`}>
+            {i < upto && (
+              <em>
+                <small>+{man(mon[i])}만</small>
+              </em>
+            )}
+            {i < upto && (
+              // 바닥 34px는 총액 글씨 자리 (적은 달도 숫자가 보이게), 그 위로 금액만큼
+              <div className="gb-one" style={{ height: `calc(34px + (100% - 34px) * ${t / max})` }}>
+                <i style={{ flexGrow: mon[i] }} />
+                {t - mon[i] > 0 && <i className="prev" style={{ flexGrow: t - mon[i] }} />}
+                <b className="gb-in">{man(t)}만</b>
+              </div>
+            )}
+            <span>{i + 1}월</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- 로드맵 금액 대비 자산: 달마다 자산(안전·투자로 쌓음) + 올해 로드맵 금액 곧은 선 ----------
+const INVEST_KINDS = ['증권', '투자'];
+export function RoadmapAssetBars({ month, onError }: { month: string; onError: (e: unknown) => void }) {
+  const year = month.slice(0, 4);
+  const [a, setA] = useState<AssetData | null>(null);
+  const [l, setL] = useState<LongData | null>(null);
+  useEffect(() => {
+    api<AssetData>(`/assets?upto=${month}`).then(setA).catch(onError);
+    api<LongData>(`/roadmap/long?year=${year}`).then(setL).catch(onError);
+  }, [month, year, onError]);
+  if (!a || !l) return null;
+  // 장기로드맵 '실제'와 같은 통장 (고른 게 없으면 대출·카드 뺀 전부)
+  const picked = new Set(l.assetAccounts.filter((x) => x.on).map((x) => x.id));
+  const accs = a.accounts.filter((x) => (picked.size ? picked.has(x.id) : x.kind !== '대출' && x.kind !== '카드'));
+  const rows = a.months.map((r) => {
+    let safe = 0;
+    let inv = 0;
+    for (const x of accs) {
+      const v = r.byAccount[x.id] ?? 0;
+      if (INVEST_KINDS.includes(x.kind)) inv += v;
+      else safe += v;
+    }
+    return { m: Number(r.month.slice(5)), safe: Math.max(0, safe), inv: Math.max(0, inv) };
+  });
+  const goal = l.plan ? (longCalc({ startYear: Number(l.plan.planYear), span: l.plan.span, ageStart: l.plan.ageStart, startInvest: l.plan.startInvest }, l.years, l.milestones).find((y) => y.y === Number(year))?.total ?? 0) : 0;
+  const max = Math.max(1, goal, ...rows.map((r) => r.safe + r.inv)) * 1.12;
+  const fmt = (n: number) => (n >= 1e8 ? eok(n) : `${Math.round(n / 10000).toLocaleString('ko-KR')}만`);
+  const last = rows[rows.length - 1];
+  const pct = goal > 0 && last ? Math.round(((last.safe + last.inv) / goal) * 100) : null;
+  return (
+    <div className="card ra">
+      <h3 className="row">
+        로드맵 금액까지
+        {pct !== null && <span className="ra-pct">{pct}%</span>}
+        <span className="spacer" />
+        <span className="ra-legend">
+          <span><i className="safe" />안전자산</span>
+          <span><i className="inv" />투자</span>
+          {goal > 0 && <span><i className="ln" />로드맵 금액 {fmt(goal)}</span>}
+        </span>
+      </h3>
+      <div className="ra-bars">
+        {goal > 0 && <div className="ra-goal" style={{ bottom: `calc(26px + (100% - 26px) * ${goal / max})` }} />}
+        {Array.from({ length: 12 }, (_, i) => rows.find((r) => r.m === i + 1)).map((r, i) => (
+          <div key={i} className="ra-b">
+            {r && <em>{fmt(r.safe + r.inv)}</em>}
+            {r && (
+              <div className="ra-stack" style={{ height: `${((r.safe + r.inv) / max) * 100}%` }}>
+                <i className="inv" style={{ flexGrow: r.inv }} />
+                <i className="safe" style={{ flexGrow: r.safe }} />
+              </div>
+            )}
+            <span>{i + 1}월</span>
+          </div>
+        ))}
+      </div>
+      {!l.plan && <p className="muted small">장기로드맵을 만들면 올해 로드맵 금액 선이 생겨요.</p>}
     </div>
   );
 }

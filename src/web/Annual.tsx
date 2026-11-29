@@ -1,6 +1,6 @@
 // ④ 연간 결산 — 한 해 돈 관리 회고(세금 연말정산 아님) + 새해 계획 모아 보기
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { leftLabel, man, parseAmount, rateText, won, type MonthTotals } from '../shared/rules';
+import { leftLabel, man, parseAmount, rateText, won, type MonthTotals , pledgeAmountText } from '../shared/rules';
 import type { Category } from '../shared/types';
 import { api } from './api';
 import type { Boot, Toast } from './data';
@@ -310,7 +310,7 @@ function PledgeYear({ d, boot }: { d: AnnualData; boot: Boot }) {
                   .filter((p) => p.month === m)
                   .map((p) => (
                     <div key={p.id}>
-                      · {p.kind === 'num' ? `${cat(p.categoryId)} ${won(p.limitAmount ?? 0)}원 이하` : p.body}{' '}
+                      · {p.kind === 'num' ? pledgeAmountText(cat(p.categoryId), p.limitAmount ?? 0, boot.categories.find((c) => c.id === p.categoryId)?.grp) : p.body}{' '}
                       <em className={st(p) === 'kept' ? 'good' : st(p) === 'missed' ? 'bad' : 'muted'}>{st(p) === 'kept' ? '지킴' : st(p) === 'missed' ? '못 지킴' : '—'}</em>
                     </div>
                   ))}

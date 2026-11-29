@@ -1,7 +1,7 @@
 // 가계부 작업: 화면 API가 부르는 곳
 
 import { addMonths, isDate, isMonth, kstToday, monthOf, nextMonth } from '../shared/dates';
-import { accountBalances, budgetLines, DEFAULT_CATEGORIES, longCalc, monthTotals, recurringDates, valuedAt } from '../shared/rules';
+import { accountBalances, budgetLines, DEFAULT_CATEGORIES, longCalc, monthTotals, recurringDates, valuedAt , pledgeUp } from '../shared/rules';
 import { ACCOUNT_KINDS, GROUPS, isSpending, type Account, type Category, type Group, type Tx, type User } from '../shared/types';
 import { hashPassword } from './auth';
 import {
@@ -705,11 +705,14 @@ const toPledge = (r: Record<string, unknown>): Pledge => ({
 });
 
 /** 다짐 판정: 숫자 다짐은 그 달 카테고리 실제 금액으로 자동 (달이 안 끝났으면 '진행 중'), 글 다짐은 직접 고른 결과 */
-function judgePledges(pledges: Pledge[], actualOf: (categoryId: string) => number, monthDone: boolean) {
+function judgePledges(pledges: Pledge[], actualOf: (categoryId: string) => number, monthDone: boolean, grpOf: (categoryId: string) => string | undefined = () => undefined) {
   return pledges.map((p) => {
     if (p.kind !== 'num' || !p.categoryId || p.limitAmount === null) return { ...p, actual: null, auto: p.result };
     const actual = actualOf(p.categoryId);
-    const auto = actual > p.limitAmount ? 'missed' : monthDone ? 'kept' : 'ongoing';
+    // 지출: 넘으면 못 지킴 / 수입·저축·투자: 목표 이상 모으면 지킴, 달이 끝났는데 못 미치면 못 지킴
+    const auto = pledgeUp(grpOf(p.categoryId))
+      ? actual >= p.limitAmount ? 'kept' : monthDone ? 'missed' : 'ongoing'
+      : actual > p.limitAmount ? 'missed' : monthDone ? 'kept' : 'ongoing';
     return { ...p, actual, auto };
   });
 }
@@ -722,7 +725,8 @@ export async function pledgesFor(env: Env, month: string) {
     getAccounts(env),
   ]);
   const lines = new Map(budgetLines(txs, categories, month, () => 0, 10, accounts).map((l) => [l.category.id, l.actual]));
-  return judgePledges(pledges, (id) => lines.get(id) ?? 0, month < monthOf(today()));
+  const grp = new Map(categories.map((c) => [c.id, c.grp as string]));
+  return judgePledges(pledges, (id) => lines.get(id) ?? 0, month < monthOf(today()), (id) => grp.get(id));
 }
 
 export async function reviewView(env: Env, month: string) {
@@ -778,6 +782,7 @@ export async function reviewView(env: Env, month: string) {
     pledges: thisPledges,
     nextPledges,
     nextBudgets: Object.fromEntries(nextBudgets),
+    nextLoanAdds: Object.fromEntries(nextLoan), // 다음 달 계획에 상환표에서 저절로 더해지는 금액 (칸에 넣는 금액은 이걸 포함한 전체)
     raised: Object.fromEntries(raised),
     nextBudgetNotes: Object.fromEntries(await all(env, 'SELECT category_id, note FROM budget_notes WHERE month = ?', [next], (r) => [String(r.category_id), String(r.note)] as const)),
     nextNotes,

@@ -1,4 +1,5 @@
 :root {
+  --goal: #d0392b; --cum: #2f5d4a; --mon: #f4cc45;
   --ink: #2e2a27; --muted: #857b74; --line: #e7dfd7; --bg: #f6f2ee; --card: #fff;
   --accent: #3f6e5a; --soft: #e6f0eb; --tint: #f3f8f5; --warn: #c27c1c; --bad: #b8433a; --good: #3f7d4f;
 }
@@ -443,14 +444,14 @@ table.list.loan tr.sel td { background: var(--tint); }
 table.list.loan { min-width: 0; }
 table.list.loan th, table.list.loan td { padding: 6px 6px; white-space: nowrap; }
 /* 주식 평가금액 표 */
-table.list.val { min-width: 1400px; }
-table.list.val th.r { min-width: 112px; }
+table.list.val { min-width: 1240px; }
+table.list.val th.r { min-width: 94px; }
 table.list.val .cur { background: var(--tint); }
 table.list.val th.cur { color: var(--accent); font-weight: 800; border-radius: 8px 8px 0 0; }
 table.list.val tr.val-in td.cur input { border-color: var(--accent); box-shadow: 0 0 0 2px var(--soft); }
 table.list.val th, table.list.val td { padding: 4px 4px; white-space: nowrap; }
 table.list.val tr.val-in td { border-bottom: 0; padding-top: 8px; }
-table.list.val tr.val-in input { width: 108px; text-align: right; }
+table.list.val tr.val-in input { width: 94px; padding-left: 6px; padding-right: 6px; text-align: right; }
 table.list.val tr.val-gain td { border-bottom: 2px solid var(--line); }
 /* 고정지출 한꺼번에 넣기 */
 .card.batch.todo { box-shadow: 0 0 0 2px #e9c9a8 inset; }
@@ -696,11 +697,11 @@ details.help ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; }
 .cell-menu button:hover { background: var(--soft); }
 
 /* 꾸미기: 테마 색 (가족 공용) — 강조색·옅은 바탕·아주 옅은 바탕 */
-html[data-theme='pink'] { --accent: #a8506a; --soft: #f5e3e9; --tint: #fbf3f6; }
-html[data-theme='sky'] { --accent: #3b6a90; --soft: #e2ecf4; --tint: #f2f7fb; }
-html[data-theme='violet'] { --accent: #66589a; --soft: #ebe7f5; --tint: #f6f4fb; }
-html[data-theme='brown'] { --accent: #85603f; --soft: #f1e7dc; --tint: #f9f4ee; }
-html[data-theme='charcoal'] { --accent: #474c54; --soft: #e7e8ea; --tint: #f4f5f6; }
+html[data-theme='pink'] { --goal: #2f6aa8; --cum: #7a2e4a; --mon: #e07a95; --accent: #a8506a; --soft: #f5e3e9; --tint: #fbf3f6; }
+html[data-theme='sky'] { --goal: #e0663f; --cum: #243b55; --mon: #4f8fc6; --accent: #3b6a90; --soft: #e2ecf4; --tint: #f2f7fb; }
+html[data-theme='violet'] { --goal: #d9649c; --cum: #4b3d80; --mon: #8b7bc6; --accent: #66589a; --soft: #ebe7f5; --tint: #f6f4fb; }
+html[data-theme='brown'] { --goal: #2f8a7e; --cum: #5b3a2e; --mon: #e0913f; --accent: #85603f; --soft: #f1e7dc; --tint: #f9f4ee; }
+html[data-theme='charcoal'] { --goal: #e0663f; --cum: #2e3136; --mon: #3f9a9a; --accent: #474c54; --soft: #e7e8ea; --tint: #f4f5f6; }
 /* 홈 그림: 제목 옆 동그라미 */
 .avatar { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; border: 2px solid var(--soft); background: #fff; flex-shrink: 0; }
 .avatar.lg { width: 84px; height: 84px; display: block; margin: 6px 0; }
@@ -821,3 +822,38 @@ details.help p { margin: 6px 0 0; line-height: 1.7; }
 .cf-res { flex: none; font-size: 0.85em; font-weight: 700; padding: 1px 9px; border-radius: 10px; margin-top: 2px; background: #eee; color: var(--muted); white-space: nowrap; }
 .cf-res.kept { background: #e4f1e8; color: #3f7d4f; }
 .cf-res.missed { background: #f8e4e1; color: #b8433a; }
+.side-col.side-empty { display: none; }
+
+/* 단기로드맵: 달마다 저축 목표 달성률 막대 (막대 하나 + 100% 점선) */
+.cf-tiles.three { grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
+.cf-tile em { display: block; font-style: normal; font-size: 12.5px; margin-top: 2px; }
+.cf-m.cf-chart { display: block; }
+.cf-m.cf-chart.mask { background: none !important; }
+.cf-m.cf-chart.mask svg text { visibility: hidden; } /* 가리면 금액 글자만 숨기고 그래프 모양은 남김 */
+.ra-pct { font-size: 15px; color: var(--accent); margin-left: 8px; }
+.ra-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; font-weight: 400; color: var(--muted); }
+.ra-legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.ra-legend i.ln { width: 18px; height: 0; border-top: 2.5px var(--goal-style, solid) var(--goal); border-radius: 0; vertical-align: 3px; background: none; }
+.ra i.safe { background: #e8c872; }
+.ra i.inv { background: var(--accent); }
+.ra-bars { display: flex; align-items: flex-end; gap: 16px; height: 240px; margin-top: 14px; padding-bottom: 26px; position: relative; }
+.ra-goal { position: absolute; left: 0; right: 0; border-top: 2.5px var(--goal-style, solid) var(--goal); z-index: 1; pointer-events: none; }
+.ra-b { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; position: relative; }
+.ra-stack { width: 58%; max-width: 52px; display: flex; flex-direction: column; }
+.ra-stack i { display: block; flex-basis: 0; }
+.ra-stack i:first-child { border-radius: 4px 4px 0 0; }
+.ra-b em { position: relative; z-index: 2; background: #fff; padding: 0 3px; border-radius: 4px; font-style: normal; font-size: 12px; color: var(--muted); margin-bottom: 4px; white-space: nowrap; }
+.ra-b span { position: absolute; bottom: -24px; font-size: 13px; color: var(--muted); }
+.gb-one { position: relative; width: 64%; max-width: 64px; display: flex; flex-direction: column; border-radius: 4px 4px 0 0; overflow: hidden; }
+.gb-one i { display: block; flex-basis: 0; background: var(--mon); }
+.gb-one i.prev { background: var(--cum); }
+.ra-legend i.prevc { background: var(--cum); }
+.ra-legend i.nowc { background: var(--mon); }
+.goalbars .ra-b em { display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
+.goalbars .ra-b em b { font-size: 12.5px; color: var(--ink); font-weight: 600; }
+.goalbars .ra-b em small { font-size: 11.5px; color: var(--ink); font-weight: 700; }
+.gb-in { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #0005; white-space: nowrap; }
+.gb-one i { min-height: 4px; }
+.goalbars .ra-b.now > span { width: 30px; height: 30px; bottom: -33px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--accent) 20%, #fff); color: var(--accent); font-weight: 800; font-size: 12.5px; }
+.goalbars .ra-bars { padding-bottom: 36px; height: 230px; }
+.goalbars .ra-b > span { bottom: -29px; }

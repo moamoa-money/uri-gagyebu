@@ -1,7 +1,7 @@
 // 홈: 이번 달 숫자, 예산 주의 카테고리, 빠른 입력
 import { useCallback, useEffect, useState } from 'react';
 import { addMonths, monthLabel, monthOf } from '../shared/dates';
-import { parseAmount, rateText, won, type BudgetLine, type MonthTotals, leftLabel, LEFT_HINT } from '../shared/rules';
+import { parseAmount, rateText, won, type BudgetLine, type MonthTotals, leftLabel, LEFT_HINT , pledgeAmountText } from '../shared/rules';
 import { isSpending } from '../shared/types';
 import { NoSpendCard } from './NoSpend';
 import { useLookImage } from './Look';
@@ -161,7 +161,7 @@ export function Home({ boot, onError, toast, go }: { boot: Boot; onError: (e: un
                       const st = p.kind === 'num' ? p.auto : p.result;
                       return (
                         <div key={p.id} className="home-pl-item">
-                          <span>{p.kind === 'num' ? `${cn} ${won(p.limitAmount ?? 0)}원 이하` : p.body}</span>
+                          <span>{p.kind === 'num' ? pledgeAmountText(cn, p.limitAmount ?? 0, boot.categories.find((c) => c.id === p.categoryId)?.grp) : p.body}</span>
                           {p.kind === 'num' && <span className="muted small"> 지금 {won(p.actual ?? 0)}</span>}
                           <span className={`tag ${st === 'kept' ? 'good' : st === 'missed' ? 'bad' : ''}`}>{st === 'kept' ? '지킴' : st === 'missed' ? '못 지킴' : '진행 중'}</span>
                         </div>

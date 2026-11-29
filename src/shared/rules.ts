@@ -393,3 +393,8 @@ export function valuedAt(bookAt: (month: string) => number, vals: { month: strin
 /** '남은 돈'(수입 − 지출 − 저축·투자)을 알기 쉬운 이름으로: 0 이상이면 남은 돈, 마이너스면 통장에서 더 꺼내 쓴 돈 (금액은 부호 없이) */
 export const leftLabel = (v: number) => (v >= 0 ? '남은 돈' : '모자란 돈');
 export const LEFT_HINT = '수입 − 지출 − 저축·투자';
+
+// ---------- 다짐 ----------
+/** 금액 다짐 방향: 지출은 '이하로 쓰기', 수입·저축·투자는 '이상 모으기' */
+export const pledgeUp = (grp: string | undefined) => grp === 'inc' || grp === 'sav' || grp === 'inv';
+export const pledgeAmountText = (name: string, amount: number, grp: string | undefined) => `${name} ${won(amount)}원 ${pledgeUp(grp) ? '이상' : '이하'}`;
