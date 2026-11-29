@@ -30,6 +30,8 @@ export function TxForm({ boot, tx, onDone, onCancel, onDelete, onError }: { boot
   const [memo, setMemo] = useState(tx?.memo ?? '');
   const [unnecessary, setUnnecessary] = useState(tx?.unnecessary ?? false);
   const [busy, setBusy] = useState(false);
+  // 이 중 가계부 외 지출 금액 (예: 동생 몫·실비 몫·내 용돈으로 낼 몫). 넣으면 저장할 때 두 줄로 나눔
+  const [excl, setExcl] = useState('');
 
   const cats = boot.categories.filter((c) => c.grp === kind && (!c.hidden || c.id === categoryId));
   const suggest = useItemSuggest(boot, kind === 'transfer' ? null : categoryId, date);
@@ -41,19 +43,29 @@ export function TxForm({ boot, tx, onDone, onCancel, onDelete, onError }: { boot
     const n = parseAmount(amount);
     if (!n) return onError(new Error('금액을 넣어 주세요.'));
     if (kind !== 'transfer' && !categoryId) return onError(new Error('카테고리를 골라 주세요.'));
+    const ex = isSpending(kind) ? parseAmount(excl) ?? 0 : 0;
+    if (ex > n) return onError(new Error('제외할 금액이 전체 금액보다 커요.'));
+    if (ex > 0 && !from) return onError(new Error('결제·출금 통장·카드를 골라 주세요.'));
     setBusy(true);
     try {
+      // 전부 제외면 카테고리 없이 한 줄, 일부 제외면 내 몫(카테고리) + 제외 몫(카테고리 없음) 두 줄
+      const all = ex === n;
       const t = await api<Tx>('/tx', {
         id: tx?.id,
         date,
-        amount: n,
-        categoryId: kind === 'transfer' ? null : categoryId,
+        amount: all ? n : n - ex,
+        categoryId: kind === 'transfer' || all ? null : categoryId,
         fromAccount: needFrom ? from || null : null,
-        toAccount: needTo ? to || null : null,
+        toAccount: needTo && !all ? to || null : null,
         title,
         memo,
         unnecessary,
       });
+      if (ex > 0 && !all) {
+        const name = title.trim() || boot.categories.find((c) => c.id === categoryId)?.name || '지출';
+        await api<Tx>('/tx', { date, amount: ex, categoryId: null, fromAccount: from, toAccount: null, title: `${name} (가계부 제외)`, memo, unnecessary: false });
+      }
+      setExcl('');
       onDone(t);
       if (!tx) {
         setAmount('');
@@ -114,6 +126,36 @@ export function TxForm({ boot, tx, onDone, onCancel, onDelete, onError }: { boot
         />
         <span>원</span>
       </div>
+
+      {isSpending(kind) && (
+        <>
+          <label>가계부 제외</label>
+          <div>
+            <div className="row">
+              <input
+                className="text"
+                style={{ width: 150, textAlign: 'right' }}
+                inputMode="numeric"
+                placeholder="0"
+                value={excl}
+                onChange={(e) => {
+                  const v = parseAmount(e.target.value);
+                  setExcl(v === null ? '' : won(v));
+                }}
+              />
+              <span>원</span>
+              {(() => {
+                const n = parseAmount(amount) ?? 0, ex = parseAmount(excl) ?? 0;
+                return ex > 0 && n > 0 ? <span className="muted small">{ex >= n ? '전부 가계부 외 지출' : `내 몫 ${won(n - ex)}원 + 가계부 외 ${won(ex)}원`}</span> : null;
+              })()}
+            </div>
+            <details className="help">
+              <summary>가계부 제외란?</summary>
+              <p>이 중 집안 돈으로 내지 않는 금액. 예: 동생과 실리콘 장갑 27,900원을 반씩 나눠 샀으면 13,950원을 넣기 → 저장하면 내 몫 13,950원(카테고리 그대로)과 동생 몫 13,950원(카테고리 없음) 두 줄로 나뉘어요. 카드 기록은 27,900원 그대로라 카드 앱과 맞아요.</p>
+            </details>
+          </div>
+        </>
+      )}
 
       <label>결제·출금</label>
       <select className={`text ${needFrom ? '' : 'off'}`} disabled={!needFrom} value={needFrom ? from : ''} onChange={(e) => setFrom(e.target.value)}>

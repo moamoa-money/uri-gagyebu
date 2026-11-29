@@ -78,6 +78,7 @@ export function TxRow({ boot, onSaved, onError }: { boot: Boot; onSaved: () => v
   return (
     <>
     <tr className="newrow" onKeyDown={enter}>
+      <td className="pick" />
       <td>
         <DateInput className="cell" value={date} onChange={setDate} />
       </td>

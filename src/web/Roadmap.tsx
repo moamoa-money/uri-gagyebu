@@ -7,7 +7,7 @@ import { api } from './api';
 import type { Boot, Toast } from './data';
 import { Feedback } from './Review';
 import { LongRoadmap } from './LongRoadmap';
-import { toBlob, toPng } from 'html-to-image';
+import { copyImage, saveImages } from './imageSave';
 
 export interface ShortData {
   year: string;
@@ -282,22 +282,16 @@ export function ShortImage({ d, upto, boot, toast, onError, note }: { d: ShortDa
 
 export function ImageButtons({ target, fileName, toast, onError }: { target: React.RefObject<HTMLDivElement | null>; fileName: string; toast: Toast; onError: (e: unknown) => void }) {
   const [busy, setBusy] = useState(false);
-  const opts = { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true };
   async function run(kind: 'copy' | 'save') {
     if (!target.current) return;
     setBusy(true);
     try {
       if (kind === 'copy') {
-        const blob = await toBlob(target.current, opts);
-        if (!blob) throw new Error('이미지를 만들지 못했어요.');
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-        toast('복사했어요 — 카페 글쓰기에서 붙여넣기(⌘V) 하세요');
+        await copyImage(target.current);
+        toast('복사했어요 — 카페 글쓰기에서 붙여넣기 하세요');
       } else {
-        const a = document.createElement('a');
-        a.href = await toPng(target.current, opts);
-        a.download = fileName;
-        a.click();
-        toast('이미지를 저장했어요 (다운로드 폴더)');
+        const how = await saveImages([{ el: target.current, name: fileName }]);
+        toast(how === 'shared' ? "공유 창에서 '이미지 저장'을 누르면 사진 앱에 저장돼요" : '이미지를 저장했어요 (다운로드 폴더)');
       }
     } catch (e) {
       onError(e);

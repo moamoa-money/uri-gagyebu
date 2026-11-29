@@ -9,6 +9,7 @@ import { isPinned, type AccountWithBalance, type Boot, type Toast, type TxList }
 import { TxForm } from './TxForm';
 import { TxRow } from './TxRow';
 import { BatchFixed } from './BatchFixed';
+import { CardSettle } from './CardSettle';
 import { DateInput } from './DateInput';
 
 type Period = 'week' | 'lastweek' | 'month' | 'last' | 'year' | 'all' | 'custom';
@@ -24,6 +25,9 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
   const [category, setCategory] = useState(initial?.category ?? '');
   const [list, setList] = useState<TxList | null>(null);
   const [editing, setEditing] = useState<Tx | null | 'new'>(null);
+  // 골라서 합계: 체크한 거래의 금액을 더해 아래에 보여 줌 (용돈으로 막을 카드값 계산 등)
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const togglePick = (id: string) => setPicked((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const [balances, setBalances] = useState<AccountWithBalance[]>([]);
   // 주별로 묶어 보기: 주차마다 제목 줄(합계)을 넣고, 눌러서 접고 펴기. 기간이 길면 최근 주만 펼쳐 둔다.
   const [byWeek, setByWeek] = useState(() => localStorage.getItem('gb_byweek') !== '0');
@@ -90,7 +94,7 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
     const inc = sum(['inc']);
     return (
       <tr key={'w' + wk} className="weekhead" onClick={() => setOpened((o) => ({ ...o, [wk]: !isOpen }))}>
-        <td colSpan={8}>
+        <td colSpan={9}>
           <span className="caret">{isOpen ? '▾' : '▸'}</span> <b>{Number(m.slice(5))}월 {w}주차</b>
           <span className="muted small"> {Number(r.from.slice(8))}일~{Number(r.to.slice(8))}일 · {these.length}건</span>
           <span className="wsum">
@@ -104,6 +108,22 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
         </td>
       </tr>
     );
+  }
+
+  // 체크한 지출을 가계부 외 지출(카테고리 없는 출금만)으로: 용돈으로 갚을 것·남의 몫. 카드에서 나간 금액은 그대로라 카드 앱과 계속 맞음
+  async function toOutside(rows: Tx[]) {
+    const these = rows.filter((t) => t.categoryId && t.fromAccount && !t.toAccount);
+    const sum = these.reduce((n, t) => n + t.amount, 0);
+    const list = these.map((t) => `· ${t.title} ${won(t.amount)}원`).join('\n');
+    if (!confirm(`이 ${these.length}건(${won(sum)}원)을 가계부에서 제외할까요? (가계부 외 지출)\n카테고리만 빠지고, 카드·통장 기록과 금액은 그대로예요.\n\n${list}`)) return;
+    try {
+      for (const t of these) await api('/tx', { ...t, categoryId: null, toAccount: null });
+      toast(`${these.length}건을 가계부에서 제외했어요`);
+      setPicked(new Set());
+      load();
+    } catch (e) {
+      onError(e);
+    }
   }
 
   async function remove(t: Tx) {
@@ -150,6 +170,11 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
             {mainAcc.length === 0 && !showMore && <span className="muted small">보일 통장이 없어요. 통장·투자 화면에서 통장을 고칠 때 [거래 화면에 보이기]를 켜 주세요.</span>}
           </div>
         </div>
+        {(() => {
+          // 신용카드 칸을 누르면 그 카드의 카드값 정산을 바로 보여 줌
+          const c = balances.find((a) => a.id === account && a.kind === '카드');
+          return c ? <CardSettle key={c.id} boot={boot} card={c} accounts={balances} onError={onError} toast={toast} onMoved={load} /> : null;
+        })()}
         <BatchFixed boot={boot} onError={onError} toast={toast} onSaved={load} />
         <div className="card">
           <input className="text search" placeholder="검색 (예: 쿠팡, 병원, 캡슐) — 기간을 '전체'로 하면 지난 해까지" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -251,6 +276,7 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
           <table className="list tx">
             <thead>
               <tr>
+                <th className="pick" title="체크하면 아래에 합계가 나와요">합계</th>
                 <th>
                   <button className="sortbtn" title="정렬 바꾸기" onClick={() => setOldFirst(!oldFirst)}>
                     날짜 {oldFirst ? '↑ 오래된순' : '↓ 최신순'}
@@ -277,8 +303,11 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
                 if (!isOpen) return head;
                 return (<Fragment key={t.id}>{head}
                   <tr key={t.id} className={`click ${editing !== 'new' && editing?.id === t.id ? 'sel' : ''}`} onClick={() => setEditing(t)}>
+                    <td className="pick" onClick={(e) => (e.stopPropagation(), togglePick(t.id))}>
+                      <input type="checkbox" checked={picked.has(t.id)} readOnly aria-label="합계에 넣기" />
+                    </td>
                     <td>{shortDate(t.date)}</td>
-                    <td>{c ? <span className="withico"><Icon name={c.icon} /> {c.name}</span> : t.fromAccount && t.toAccount ? <span className="tag">이체</span> : t.oneSide ? <span className="tag">{t.fromAccount ? '출금' : '입금'}</span> : <span className="tag bad" title="카테고리가 없어요. 눌러서 카테고리를 골라 주세요">미분류</span>}</td>
+                    <td>{c ? <span className="withico"><Icon name={c.icon} /> {c.name}</span> : t.fromAccount && t.toAccount ? <span className="tag">이체</span> : t.oneSide ? <span className="tag">{t.fromAccount ? (boot.accounts.find((a) => a.id === t.fromAccount)?.kind === '카드' ? '가계부 제외' : '출금') : '입금'}</span> : <span className="tag bad" title="카테고리가 없어요. 눌러서 카테고리를 골라 주세요">미분류</span>}</td>
                     <td>
                       {t.title}
                       {t.unnecessary && <span className="tag bad">불필요</span>}
@@ -293,7 +322,7 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
               })}
               {list && list.rows.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="muted">
+                  <td colSpan={9} className="muted">
                     거래가 없어요.
                   </td>
                 </tr>
@@ -303,6 +332,29 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
           </div>
         </div>
       </div>
+
+      {picked.size > 0 && (() => {
+        const rows = (list?.rows ?? []).filter((t) => picked.has(t.id));
+        const total = rows.reduce((n, t) => n + t.amount, 0);
+        return (
+          <div className="pickbar">
+            <span>
+              <b>{picked.size}건</b> 체크 · 합계 <b className="pickamt">{won(total)}원</b>
+            </span>
+            <button className="btn" onClick={() => navigator.clipboard?.writeText(String(total)).then(() => toast('금액을 복사했어요'))}>
+              금액 복사
+            </button>
+            {rows.some((t) => t.categoryId && t.fromAccount && !t.toAccount) && (
+              <button className="btn" onClick={() => toOutside(rows)} title="카테고리만 빼요. 카드·통장 기록과 금액은 그대로">
+                가계부에서 제외
+              </button>
+            )}
+            <button className="btn" onClick={() => setPicked(new Set())} title="거래는 그대로, 체크 표시만 풀어요">
+              체크 모두 풀기
+            </button>
+          </div>
+        );
+      })()}
 
       {editing && (
         <div className="side-col as-modal" onClick={(e) => e.target === e.currentTarget && setEditing(null)}>
