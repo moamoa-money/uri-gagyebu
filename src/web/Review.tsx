@@ -1589,58 +1589,80 @@ function NextPlanBar({ d, boot, step }: { d: ReviewData; boot: Boot; step: 'var'
 
 // 단기로드맵 위: 달마다 저축·투자 목표(계획) 대비 실제로 넣은 돈 — 목표를 넘겼는지 한눈에
 function GoalBars({ d, upto, month }: { d: ShortData; upto: number; month: string }) {
-  // 1월부터 쌓인 저축·투자 합계 (한 가지 색) + 올해 목표 곧은 선 하나
+  // 1월부터 쌓인 누적 금액(네이비) + 그달 월 저축액(연한 청회색) + 올해 목표 선. 왼쪽 금액 눈금은 사람마다 금액에 맞춰 자동
   const rs = inRows(d);
   const goal = d.target > 0 ? d.target : rs.reduce((n, r) => n + r.plan.reduce((x, y) => x + (y ?? 0), 0), 0);
   const mon = Array.from({ length: 12 }, (_, i) => (i < upto ? rs.reduce((n, r) => n + (r.actual[i] ?? 0), 0) : 0));
   let run = 0;
   const tot = mon.map((n) => (run += n));
-  const max = Math.max(1, goal, ...tot) * 1.1;
+  const peak = Math.max(1, goal, ...tot);
+  // 딱 떨어지는 눈금 간격 (3~4칸)
+  const raw = peak / 4;
+  const p10 = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * p10).find((v) => v >= raw) ?? 10 * p10;
+  const top = Math.max(step * Math.ceil((peak * 1.08) / step), step);
+  const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step).filter((v) => v < top * 0.999 || v === 0);
   const cur = Number(month.slice(5)) - 1;
-  const man = (n: number) => Math.round(n / 10000).toLocaleString('ko-KR');
+  const man = (n: number) => (n >= 1e8 ? `${+(n / 1e8).toFixed(1)}억` : Math.round(n / 10000).toLocaleString('ko-KR'));
   const pct = goal > 0 && tot[cur] ? Math.round((tot[cur] / goal) * 100) : null;
+  const MIN = 22; // 낮은 달도 누적 금액 글씨가 들어가게
+  const h = (v: number) => `max(${MIN}px, ${(v / top) * 100}%)`;
   return (
     <div className="card goalbars">
       <h3 className="row">
         올해 모은 저축·투자
-        {pct !== null && <span className="ra-pct">{pct}%</span>}
+        {pct !== null && <span className="rm-pct">{pct}%</span>}
         <span className="spacer" />
-        {goal > 0 && (
-          <span className="ra-legend">
+        <span className="rm-legend">
+          <span>
+            <i className="c" />
+            누적 금액
+          </span>
+          <span>
+            <i className="m" />
+            월 저축액
+          </span>
+          {goal > 0 && (
             <span>
-              <i className="prevc" />
-              누적 금액
-            </span>
-            <span>
-              <i className="nowc" />
-              월 저축액
-            </span>
-            <span>
-              <i className="ln" />
+              <i className="g" />
               올해 목표 {man(goal)}만
             </span>
-          </span>
-        )}
+          )}
+        </span>
       </h3>
-      <div className="ra-bars">
-        {goal > 0 && <div className="ra-goal" style={{ bottom: `calc(36px + 34px + (100% - 36px - 34px) * ${goal / max})` }} />}
-        {tot.map((t, i) => (
-          <div key={i} className={`ra-b ${i === cur ? 'now' : ''}`}>
-            {i < upto && (
-              <em>
-                <small>+{man(mon[i])}만</small>
-              </em>
-            )}
-            {i < upto && (
-              // 바닥 34px는 총액 글씨 자리 (적은 달도 숫자가 보이게), 그 위로 금액만큼
-              <div className="gb-one" style={{ height: `calc(34px + (100% - 34px) * ${t / max})` }}>
-                <i style={{ flexGrow: mon[i] }} />
-                {t - mon[i] > 0 && <i className="prev" style={{ flexGrow: t - mon[i] }} />}
-                <b className="gb-in">{man(t)}만</b>
-              </div>
-            )}
-            <span>{i + 1}월</span>
+      <div className="rm-chart">
+        {ticks.map((v) => (
+          <div key={v} className="rm-grid" style={{ bottom: `${(v / top) * 100}%` }}>
+            <span>{man(v)}</span>
           </div>
+        ))}
+        {goal > 0 && (
+          <div className="rm-goal" style={{ bottom: `${(goal / top) * 100}%` }}>
+            <span>목표 {man(goal)}만</span>
+          </div>
+        )}
+        <div className="rm-bars">
+          {tot.map((t, i) => (
+            <div key={i} className="rm-b">
+              {i < upto && t > 0 && (
+                <>
+                  <small>+{man(mon[i])}</small>
+                  <div className="rm-s" style={{ height: h(t) }}>
+                    <i className="m" style={{ flexGrow: mon[i] }} />
+                    {t - mon[i] > 0 && <i className="c" style={{ flexGrow: t - mon[i] }} />}
+                    <em>{man(t)}</em>
+                  </div>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="rm-ax">
+        {Array.from({ length: 12 }, (_, i) => (
+          <span key={i} className={i === cur ? 'now' : ''}>
+            {i + 1}월
+          </span>
         ))}
       </div>
     </div>

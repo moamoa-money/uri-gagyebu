@@ -844,19 +844,6 @@ details.help p { margin: 6px 0 0; line-height: 1.7; }
 .ra-stack i:first-child { border-radius: 4px 4px 0 0; }
 .ra-b em { position: relative; z-index: 2; background: #fff; padding: 0 3px; border-radius: 4px; font-style: normal; font-size: 12px; color: var(--muted); margin-bottom: 4px; white-space: nowrap; }
 .ra-b span { position: absolute; bottom: -24px; font-size: 13px; color: var(--muted); }
-.gb-one { position: relative; width: 64%; max-width: 64px; display: flex; flex-direction: column; border-radius: 4px 4px 0 0; overflow: hidden; }
-.gb-one i { display: block; flex-basis: 0; background: var(--mon); }
-.gb-one i.prev { background: var(--cum); }
-.ra-legend i.prevc { background: var(--cum); }
-.ra-legend i.nowc { background: var(--mon); }
-.goalbars .ra-b em { display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
-.goalbars .ra-b em b { font-size: 12.5px; color: var(--ink); font-weight: 600; }
-.goalbars .ra-b em small { font-size: 11.5px; color: var(--ink); font-weight: 700; }
-.gb-in { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #0005; white-space: nowrap; }
-.gb-one i { min-height: 4px; }
-.goalbars .ra-b.now > span { width: 30px; height: 30px; bottom: -33px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--accent) 20%, #fff); color: var(--accent); font-weight: 800; font-size: 12.5px; }
-.goalbars .ra-bars { padding-bottom: 36px; height: 230px; }
-.goalbars .ra-b > span { bottom: -29px; }
 
 /* ===== 아이보리 부드러운 입체 디자인 (2026-11-30, 영어앱 숲초록 디자인을 가볍게) — 바깥 카드만 떠 있게, 버튼은 알약, 표는 평평하게. 테마 색(--accent)을 그대로 씀. 설정 → 꾸미기 → 화면 모양 '부드러운 입체'일 때만 (html[data-look='soft']) (백업 ~/budget-app/백업/styles_before_forest_20261130.css) ===== */
 html[data-look='soft'], html[data-look='soft'] body { background: #F1EFE8 !important; }
@@ -864,12 +851,12 @@ html[data-look='soft'] .top { background: #FAF9F4 !important; border-bottom: 0 !
 html[data-look='soft'] .top a { border-radius: 999px !important; }
 html[data-look='soft'] .top a.on { background: var(--accent) !important; color: #fff !important; box-shadow: 0 6px 14px color-mix(in srgb, var(--accent) 35%, transparent) !important; }
 html[data-look='soft'] .card { background: #FAF9F4 !important; border-radius: 24px !important; border: 1px solid rgba(255,255,255,.9) !important;
-  box-shadow: -5px -5px 12px rgba(255,255,255,.9), 7px 9px 20px rgba(120,112,95,.14) !important; }
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 2px 4px rgba(110,95,75,.07), 0 12px 26px rgba(110,95,75,.13) !important; }
 html[data-look='soft'] .card .card { box-shadow: none !important; border: 1px solid #ECE8DE !important; border-radius: 16px !important; }
 html[data-look='soft'] .tile { background: #FFFFFF !important; border: 1px solid #EFEBE2 !important; box-shadow: 0 2px 8px rgba(120,112,95,.06) !important; border-radius: 16px !important; }
 html[data-look='soft'] .tile b { font-weight: 400 !important; font-size: 22px !important; }
 html[data-look='soft'] .btn { border-radius: 999px !important; background: #FAF9F4 !important; border: 1px solid #fff !important;
-  box-shadow: -2px -2px 6px rgba(255,255,255,.95), 3px 4px 10px rgba(120,112,95,.18) !important; padding: 7px 18px !important; }
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 1px 2px rgba(110,95,75,.10), 0 5px 12px rgba(110,95,75,.14) !important; padding: 7px 18px !important; }
 html[data-look='soft'] .btn.sm { padding: 3px 12px !important; }
 html[data-look='soft'] .btn.main { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important;
   box-shadow: 0 8px 16px color-mix(in srgb, var(--accent) 30%, transparent) !important; }
@@ -877,3 +864,26 @@ html[data-look='soft'] .chip { border-radius: 999px !important; }
 html[data-look='soft'] .seg { border-radius: 999px !important; }
 html[data-look='soft'] .seg button { border-radius: 999px !important; }
 html[data-look='soft'] input.text, html[data-look='soft'] select.text { border-radius: 12px !important; }
+/* 단기로드맵 그래프 (2026-11-30 선생님 고름: 네이비 누적 + 연한 청회색 월 저축 + 황토 목표선, 각진 막대, 금액 눈금) */
+.goalbars { --rm-c: #4B6382; --rm-m: #A4B5C4; --rm-g: #A68868; }
+.rm-pct { font-size: 22px; font-weight: 300; margin-left: 8px; }
+.rm-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.rm-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+.rm-legend i.c { background: var(--rm-c); } .rm-legend i.m { background: var(--rm-m); }
+.rm-legend i.g { width: 14px; height: 0; border-top: 2px solid var(--rm-g); vertical-align: 3px; }
+.rm-chart { position: relative; height: 230px; margin: 26px 0 0 48px; }
+.rm-grid { position: absolute; left: 0; right: 0; border-top: 1px solid #E7E3DA; }
+.rm-grid span { position: absolute; left: -48px; top: -8px; width: 40px; text-align: right; font-size: 11px; color: #a39c92; }
+.rm-goal { position: absolute; left: 0; right: 0; border-top: 2px solid var(--rm-g); z-index: 1; pointer-events: none; }
+.rm-goal span { position: absolute; right: 0; top: -18px; font-size: 11.5px; font-weight: 600; color: var(--rm-g); }
+.rm-bars { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 18px; padding: 0 6px; }
+.rm-b { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.rm-b small { font-size: 11px; color: #7d766c; margin-bottom: 3px; white-space: nowrap; }
+.rm-s { position: relative; width: 62%; max-width: 44px; display: flex; flex-direction: column; background: var(--rm-m); }
+.rm-s i { display: block; flex-basis: 0; } .rm-s i.c { background: var(--rm-c); } .rm-s i.m { background: var(--rm-m); }
+.rm-s em { position: absolute; left: -6px; right: -6px; bottom: 4px; text-align: center; font-style: normal; font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 0 3px rgba(0,0,0,.35); white-space: nowrap; }
+.rm-ax { display: flex; gap: 18px; padding: 6px 6px 0; margin-left: 48px; }
+.rm-ax span { flex: 1; text-align: center; font-size: 12px; color: #8a837a; }
+.rm-ax span.now { color: var(--ink); font-weight: 700; }
+.rm-chart { border-left: 1px solid #CFC9BC; }
+.rm-chart::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; border-top: 1.5px solid #B9B2A4; }
