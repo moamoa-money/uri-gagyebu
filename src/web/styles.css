@@ -857,3 +857,23 @@ details.help p { margin: 6px 0 0; line-height: 1.7; }
 .goalbars .ra-b.now > span { width: 30px; height: 30px; bottom: -33px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--accent) 20%, #fff); color: var(--accent); font-weight: 800; font-size: 12.5px; }
 .goalbars .ra-bars { padding-bottom: 36px; height: 230px; }
 .goalbars .ra-b > span { bottom: -29px; }
+
+/* ===== 아이보리 부드러운 입체 디자인 (2026-11-30, 영어앱 숲초록 디자인을 가볍게) — 바깥 카드만 떠 있게, 버튼은 알약, 표는 평평하게. 테마 색(--accent)을 그대로 씀. 설정 → 꾸미기 → 화면 모양 '부드러운 입체'일 때만 (html[data-look='soft']) (백업 ~/budget-app/백업/styles_before_forest_20261130.css) ===== */
+html[data-look='soft'], html[data-look='soft'] body { background: #F1EFE8 !important; }
+html[data-look='soft'] .top { background: #FAF9F4 !important; border-bottom: 0 !important; box-shadow: 0 4px 16px rgba(120,112,95,.10) !important; }
+html[data-look='soft'] .top a { border-radius: 999px !important; }
+html[data-look='soft'] .top a.on { background: var(--accent) !important; color: #fff !important; box-shadow: 0 6px 14px color-mix(in srgb, var(--accent) 35%, transparent) !important; }
+html[data-look='soft'] .card { background: #FAF9F4 !important; border-radius: 24px !important; border: 1px solid rgba(255,255,255,.9) !important;
+  box-shadow: -5px -5px 12px rgba(255,255,255,.9), 7px 9px 20px rgba(120,112,95,.14) !important; }
+html[data-look='soft'] .card .card { box-shadow: none !important; border: 1px solid #ECE8DE !important; border-radius: 16px !important; }
+html[data-look='soft'] .tile { background: #FFFFFF !important; border: 1px solid #EFEBE2 !important; box-shadow: 0 2px 8px rgba(120,112,95,.06) !important; border-radius: 16px !important; }
+html[data-look='soft'] .tile b { font-weight: 400 !important; font-size: 22px !important; }
+html[data-look='soft'] .btn { border-radius: 999px !important; background: #FAF9F4 !important; border: 1px solid #fff !important;
+  box-shadow: -2px -2px 6px rgba(255,255,255,.95), 3px 4px 10px rgba(120,112,95,.18) !important; padding: 7px 18px !important; }
+html[data-look='soft'] .btn.sm { padding: 3px 12px !important; }
+html[data-look='soft'] .btn.main { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important;
+  box-shadow: 0 8px 16px color-mix(in srgb, var(--accent) 30%, transparent) !important; }
+html[data-look='soft'] .chip { border-radius: 999px !important; }
+html[data-look='soft'] .seg { border-radius: 999px !important; }
+html[data-look='soft'] .seg button { border-radius: 999px !important; }
+html[data-look='soft'] input.text, html[data-look='soft'] select.text { border-radius: 12px !important; }

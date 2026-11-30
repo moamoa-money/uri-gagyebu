@@ -14,6 +14,7 @@ export interface Boot {
   featureLoan: boolean;
   nospendCal?: boolean;
   theme?: string;
+  lookStyle?: 'flat' | 'soft'; // 화면 모양
   coverVer?: string | null;
   stickerVer?: string | null;
   homeId?: string | null;

@@ -104,6 +104,16 @@ export function LookSettings({ boot, onError, toast, reloadBoot }: { boot: Boot;
       onError(e);
     }
   }
+  async function lookStyle(key: 'flat' | 'soft') {
+    try {
+      document.documentElement.dataset.look = key;
+      await api('/look/style', { name: key });
+      toast('화면 모양을 바꿨어요');
+      reloadBoot();
+    } catch (e) {
+      onError(e);
+    }
+  }
   const [cropFile, setCropFile] = useState<{ f: File; kind: 'cover' | 'sticker' } | null>(null);
   async function save(kind: 'cover' | 'sticker', data: string) {
     setBusy(true);
@@ -133,6 +143,20 @@ export function LookSettings({ boot, onError, toast, reloadBoot }: { boot: Boot;
           <button key={t.key} className={`theme-chip ${(boot.theme ?? 'green') === t.key ? 'on' : ''}`} onClick={() => theme(t.key)}>
             <span className="theme-dot" style={{ background: t.color }} />
             {t.name}
+          </button>
+        ))}
+      </div>
+
+      <h3 style={{ marginTop: 22 }}>화면 모양</h3>
+      <div className="theme-chips">
+        {(
+          [
+            ['flat', '기본'],
+            ['soft', '부드러운 입체'],
+          ] as const
+        ).map(([k, name]) => (
+          <button key={k} className={`theme-chip ${(boot.lookStyle ?? 'flat') === k ? 'on' : ''}`} onClick={() => lookStyle(k)}>
+            {name}
           </button>
         ))}
       </div>

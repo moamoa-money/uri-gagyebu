@@ -20,7 +20,7 @@ import {
   saveAccount,
   saveCategory,
   nospendView,
-  setTheme,
+  setTheme, setLookStyle,
   pickHomeImage,
   listStickers,
   addSticker,
@@ -150,6 +150,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     if (sd && method === 'POST') return json(await deleteSticker(env, user, sd[1]));
     if (path === '/look/home' && method === 'POST') return json(await pickHomeImage(env, user, body.id));
     if (path === '/look/theme' && method === 'POST') return json(await setTheme(env, user, body.name));
+    if (path === '/look/style' && method === 'POST') return json(await setLookStyle(env, user, body.name));
     const lk = path.match(/^\/look\/(cover|sticker)$/);
     if (lk) return json(method === 'POST' ? await setLookImage(env, user, lk[1], body.data) : await getLookImage(env, lk[1]));
     if (path === '/nospend') return json(await nospendView(env, q.get('month') ?? ''));

@@ -121,6 +121,14 @@ export async function setTheme(env: Env, user: User, name: unknown) {
   await log(env, user.name, 'look.theme', { t });
   return { ok: true };
 }
+/** 화면 모양: flat(기본) · soft(아이보리 부드러운 입체). 가족 공용 */
+export async function setLookStyle(env: Env, user: User, name: unknown) {
+  const t = String(name);
+  if (t !== 'flat' && t !== 'soft') throw new UserError('없는 모양이에요.');
+  await setSetting(env, 'look_style', t);
+  await log(env, user.name, 'look.style', { t });
+  return { ok: true };
+}
 /** 표지(cover)·스티커(sticker) 그림: 화면에서 작게 줄인 data URL을 그대로 저장 (900KB까지). 빈 값이면 지움 */
 export async function setLookImage(env: Env, user: User, kind: string, data: unknown) {
   if (kind !== 'cover' && kind !== 'sticker') throw new UserError('잘못된 그림 종류예요.');
@@ -186,11 +194,11 @@ export async function bootstrap(env: Env, user: User) {
   // 무지출 달력: 사람마다 켜고 끔 (기본 켜짐)
   const nospendCal = (await first(env, "SELECT value FROM user_prefs WHERE user_id = ? AND key = 'nospend_cal'", [user.id], (r) => String(r.value))) !== '0';
   // 꾸미기 (가족 공용): 테마 색 이름, 표지·스티커 그림이 바뀐 때(있으면 숫자, 없으면 null — 그림 자체는 /look/:kind 로 따로)
-  const [theme, coverVer, homeId] = await Promise.all([getSetting(env, 'look_theme'), getSetting(env, 'look_cover_ver'), getSetting(env, 'look_home_id')]);
+  const [theme, coverVer, homeId, lookStyle] = await Promise.all([getSetting(env, 'look_theme'), getSetting(env, 'look_cover_ver'), getSetting(env, 'look_home_id'), getSetting(env, 'look_style')]);
   // 스티커 보관함이 바뀐 표시 (장 수 + 마지막으로 바뀐 때). 0024 표가 아직 없으면 없음으로
   const st = await first(env, "SELECT COUNT(*) AS n, MAX(created_at) AS t FROM look_images WHERE kind = 'sticker'", [], (r) => ({ n: Number(r.n), t: Number(r.t ?? 0) })).catch(() => null);
   const stickerVer = st && st.n > 0 ? `${st.n}-${st.t}` : null;
-  return { user, users, household: household ?? '우리집 가계부', today: today(), categories, accounts, recurring, groups: GROUPS, accountKinds: ACCOUNT_KINDS, balanceAccounts: pinned ? (JSON.parse(pinned) as string[]) : null, featureLoan, nospendCal, theme: theme ?? 'green', coverVer, stickerVer, homeId: coverVer ? homeId : null };
+  return { user, users, household: household ?? '우리집 가계부', today: today(), categories, accounts, recurring, groups: GROUPS, accountKinds: ACCOUNT_KINDS, balanceAccounts: pinned ? (JSON.parse(pinned) as string[]) : null, featureLoan, nospendCal, theme: theme ?? 'green', lookStyle: lookStyle === 'soft' ? 'soft' : 'flat', coverVer, stickerVer, homeId: coverVer ? homeId : null };
 }
 
 // 거래 화면 위 "통장 잔액"에 보일 통장 (사람마다 따로 기억)
