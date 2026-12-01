@@ -82,7 +82,16 @@ export function BatchFixed({ boot, onError, toast, onSaved }: { boot: Boot; onEr
           <table className="list batch-t">
             <thead>
               <tr>
-                <th />
+                <th>
+                  {(() => {
+                    // 머리 칸 체크: 아직 안 넣은 항목 전부 켜기/끄기
+                    const left = items.filter((x) => !x.added);
+                    const all = left.length > 0 && left.every((x) => !skip.has(x.id));
+                    return left.length > 0 ? (
+                      <input type="checkbox" title={all ? '체크 모두 풀기' : '모두 체크'} checked={all} onChange={() => setSkip(all ? new Set(left.map((x) => x.id)) : new Set())} />
+                    ) : null;
+                  })()}
+                </th>
                 <th>항목</th>
                 <th>카테고리</th>
                 <th>통장</th>
