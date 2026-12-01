@@ -4,7 +4,8 @@
 import { toBlob } from 'html-to-image';
 
 const opts = { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true };
-const isTouch = () => typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+// 아이폰·아이패드(사파리)만 공유 창 + 미리 한 번 그리기. 갤럭시(안드로이드)는 그냥 내려받기 — 공유 창·두 번 그리기 때문에 화면이 깜박였음
+const isTouch = () => typeof window !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 async function makeBlob(el: HTMLElement): Promise<Blob> {
   if (isTouch()) await toBlob(el, opts).catch(() => null); // 사파리: 첫 번째는 사진·글꼴이 빠질 수 있어 한 번 미리 그림
