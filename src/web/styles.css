@@ -887,3 +887,9 @@ html[data-look='soft'] input.text, html[data-look='soft'] select.text { border-r
 .rm-ax span.now { color: var(--ink); font-weight: 700; }
 .rm-chart { border-left: 1px solid #CFC9BC; }
 .rm-chart::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; border-top: 1.5px solid #B9B2A4; }
+/* 아이폰 사파리: 날짜 칸이 자기 폭을 고집해서 화면 밖으로 삐져나가고(→ 화면이 커져 보임) — 칸 폭에 맞게 줄이기 */
+.q-acc { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.q-acc label, .q-acc label > * { min-width: 0; max-width: 100%; }
+input[type='date'] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; box-sizing: border-box; display: block; }
+input[type='date']::-webkit-date-and-time-value { text-align: left; }
+.quick { overflow-x: hidden; }

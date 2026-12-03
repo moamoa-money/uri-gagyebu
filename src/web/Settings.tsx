@@ -576,6 +576,13 @@ function Family({ boot, onError, toast, reloadBoot }: P) {
   return (
     <div className="row" style={{ alignItems: 'flex-start' }}>
       <HouseholdName boot={boot} onError={onError} toast={toast} reloadBoot={reloadBoot} />
+      {boot.user.role === 'owner' && (
+        <div className="card col">
+          <h3>자동 업데이트</h3>
+          <details className="muted small" style={{ margin: '0 0 10px' }}><summary>▶ 자동 업데이트란?</summary>새 기능을 매일 새벽 3시에 받는 장치. 깃허브 Actions에 '원본에서 업데이트 받기'가 없으면 한 번만 켜기.</details>
+          <a className="btn" href="/update.html" target="_blank" rel="noreferrer">자동 업데이트 켜기</a>
+        </div>
+      )}
         <div className="card col">
         <h3>가족</h3>
         {boot.users.map((u) => (
