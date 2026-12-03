@@ -41,35 +41,35 @@
   <div class="box">
     <b>GitHub 화면이 열리면</b>
     <ol>
+      <li>가운데 큰 칸(<b>Enter file contents here</b>)을 누르고 <b>붙여넣기</b> 해요. (내용은 버튼을 누를 때 이미 복사됐어요 · 윈도우 Ctrl+V · 맥 ⌘V · 휴대폰은 길게 눌러 붙여넣기)</li>
       <li>오른쪽 위 초록색 <b>Commit changes...</b> 버튼을 눌러요.</li>
       <li>작은 창이 뜨면 아래쪽 초록색 <b>Commit changes</b>를 한 번 더 눌러요.</li>
     </ol>
     끝이에요. 이 창은 닫아도 돼요.
   </div>
+  <p id="done" class="muted" style="display:none">✓ 내용을 복사했어요. 열린 GitHub 화면의 큰 칸에 붙여넣기만 하면 돼요.</p>
 </main>
 <script>
+  const KEY = 'gb_github_id';
   // 이 가계부 주소의 첫 부분(예: uri-gagyebu.xxx.workers.dev → uri-gagyebu)이 설치 때 정한 이름 = 저장소 이름
   const UPSTREAM = 'https://raw.githubusercontent.com/moamoa-money/uri-gagyebu/main/.github/workflows/sync-upstream.yml';
   const $ = (s) => document.getElementById(s);
   const host = location.hostname.split('.')[0];
   $('repo').value = /^[A-Za-z0-9._-]+$/.test(host) && host !== 'localhost' ? host : 'uri-gagyebu';
   $('id').value = localStorage.getItem('gb_github_id') || '';
-  $('go').onclick = async () => {
+  // 깃허브가 내용을 주소에 담아 보내면 500 오류를 내서: 내용은 미리 받아 두었다가 누르는 순간 복사하고, 빈 새 파일 화면만 연다
+  let text = '';
+  fetch(UPSTREAM, { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((t) => { text = t; }).catch(() => {});
+  $('go').onclick = () => {
     const id = $('id').value.trim().replace(/^@/, ''), repo = $('repo').value.trim();
     $('msg').textContent = '';
     if (!/^[A-Za-z0-9-]+$/.test(id)) { $('msg').textContent = 'GitHub 아이디를 확인해 주세요 (영어·숫자·- 만 들어가요).'; return; }
     if (!/^[A-Za-z0-9._-]+$/.test(repo)) { $('msg').textContent = '저장소 이름을 확인해 주세요.'; return; }
-    localStorage.setItem('gb_github_id', id);
-    $('go').disabled = true;
-    try {
-      const r = await fetch(UPSTREAM, { cache: 'no-store' });
-      if (!r.ok) throw new Error();
-      const text = await r.text();
-      location.href = `https://github.com/${id}/${repo}/new/main?filename=${encodeURIComponent('.github/workflows/sync-upstream.yml')}&value=${encodeURIComponent(text)}`;
-    } catch {
-      $('msg').textContent = '원본을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
-      $('go').disabled = false;
-    }
+    if (!text) { $('msg').textContent = '원본을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.'; return; }
+    localStorage.setItem(KEY, id);
+    navigator.clipboard.writeText(text).catch(() => {});
+    window.open(`https://github.com/${id}/${repo}/new/main?filename=${encodeURIComponent('.github/workflows/sync-upstream.yml')}`, '_blank');
+    $('done').style.display = 'block';
   };
 </script>
 </body>
