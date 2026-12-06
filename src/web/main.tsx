@@ -273,7 +273,7 @@ function App() {
           로그아웃
         </a>
       </header>
-      <main>{body}</main>
+      <main>{body}<footer className="credit">© 2026 모아모아 · 판매·무단 재배포 금지</footer></main>
       {toastMsg && <div className="toast">{toastMsg}</div>}
     </>
   );
