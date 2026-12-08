@@ -249,7 +249,7 @@ export function Home({ boot, onError, toast, go }: { boot: Boot; onError: (e: un
                 {k === 'left' ? leftLabel(v) : n}
                 {k === 'left' && <span className="tile-hint"> ({LEFT_HINT})</span>}
               </small>
-              <b className={k === 'left' && v < 0 ? 'bad' : ''}>{won(k === 'left' ? Math.abs(v) : v)}</b>
+              <b className={k === 'left' && v < 0 ? 'bad' : ''}>{won(k === 'left' ? Math.abs(v) : v)}<span className="tile-unit"> 원</span></b>
             </div>
           ))}
         </div>

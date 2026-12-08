@@ -147,7 +147,7 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
       <small>
         {a.name} <span className="kind">{a.kind}</span>
       </small>
-      <b className={a.balance < 0 ? 'neg' : ''}>{won(a.balance)}</b>
+      <b className={a.balance < 0 ? 'neg' : ''}>{won(a.balance)}<span className="tile-unit"> 원</span></b>
     </button>
   );
   return (
@@ -283,7 +283,7 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
                   </button>
                 </th>
                 <th>카테고리</th>
-                <th>내역</th>
+                <th className="desc">내역</th>
                 <th>결제·출금</th>
                 <th>입금</th>
                 <th className="r">금액</th>

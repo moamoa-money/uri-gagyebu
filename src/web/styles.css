@@ -907,3 +907,11 @@ input[type='date']::-webkit-date-and-time-value { text-align: left; }
 
 /* 홈 요약 칸: 금액은 오른쪽 정렬 */
 .hg-a .tiles .tile b { display: block; text-align: right; }
+.hg-a .tiles .tile .tile-unit { font-size: 0.7em; font-weight: 500; color: var(--muted); }
+table.list.tx th.desc { min-width: 400px; }
+table.list.tx tr.newrow .cellpair select:first-child { min-width: 96px; }
+table.list.tx tr.newrow .cellpair select:last-child { min-width: 120px; }
+table.list.tx tr.newrow td:nth-child(5) select, table.list.tx tr.newrow td:nth-child(6) select { min-width: 130px; }
+table.list.tx tr.newrow .cell.money { max-width: 140px; }
+.bal b { display: block; text-align: right; }
+.bal .tile-unit { font-size: 0.7em; font-weight: 500; color: var(--muted); }
