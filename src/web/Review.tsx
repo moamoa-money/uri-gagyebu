@@ -247,6 +247,9 @@ function PledgeBar({ grp, d, boot, onError, reload }: { grp: 'var' | 'fix' | 'in
 function SpendSection({ grp, d, boot, onError, reload, go, setD, toast }: { grp: 'var' | 'fix' | 'spc'; d: ReviewData; boot: Boot; onError: (e: unknown) => void; reload: () => void; go: (h: string) => void; setD: (x: ReviewData) => void; toast: Toast }) {
   // 이번 달·지난달에 쓴 게 있거나, 이번 달·다음 달 예산이 잡힌 줄
   const lines = d.lines.filter((l) => l.category.grp === grp && (l.budget > 0 || l.actual > 0 || l.prevActual > 0 || (d.nextBudgets[l.category.id] ?? 0) > 0));
+  // 기록이 없어 표에 안 나온 카테고리 (처음 시작한 달 · 새로 만든 카테고리) — 다음 달 예산만 적을 수 있게
+  const extras = d.lines.filter((l) => l.category.grp === grp && !l.category.hidden && !l.category.moneynote && !lines.includes(l));
+  const [more, setMore] = useState(false);
   const order = (l: Line) => (l.verdict === 'bad' ? 0 : l.verdict === 'warn' ? 1 : 2);
   lines.sort((a, b) => order(a) - order(b) || (b.ratio ?? 0) - (a.ratio ?? 0) || b.actual - a.actual);
   const budget = lines.reduce((n, l) => n + l.budget, 0);
@@ -550,6 +553,34 @@ function SpendSection({ grp, d, boot, onError, reload, go, setD, toast }: { grp:
                 </Fragment>
               );
             })}
+            {grp !== 'spc' && extras.length > 0 && (
+              <tr className="extra-head">
+                <td colSpan={9}>
+                  <a className="click" onClick={() => setMore(!more)}>
+                    {more ? '▾ 접기' : `▸ 기록 없는 카테고리 ${extras.length}개 더 보기`}
+                  </a>
+                </td>
+              </tr>
+            )}
+            {more &&
+              extras.map((l) => (
+                <tr key={`x-${l.category.id}`} className="extra">
+                  <td>
+                    <span className="withico">
+                      <span className="caret" /> <Icon name={l.category.icon} /> <b>{l.category.name}</b>
+                    </span>
+                  </td>
+                  <td className="r muted">없음</td>
+                  <td className="r muted">0</td>
+                  <td className="r muted">—</td>
+                  <td />
+                  <td className="r muted">0</td>
+                  <td className="r nextb">
+                    <NextBudget value={d.nextBudgets[l.category.id] ?? l.category.budget} changed={d.raised[l.category.id]} onSave={(n) => raiseBudget(l.category.id, n)} onUndo={() => undoBudget(l.category.id)} />
+                  </td>
+                  <td colSpan={2} />
+                </tr>
+              ))}
           </tbody>
         </table>
       </div>

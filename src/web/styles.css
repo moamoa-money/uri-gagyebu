@@ -896,3 +896,14 @@ input[type='date']::-webkit-date-and-time-value { text-align: left; }
 
 /* 화면 맨 아래 오른쪽: 저작권 표시 */
 .credit { text-align: right; font-size: 11.5px; color: #a3a8a4; margin-top: 36px; letter-spacing: .2px; }
+
+/* 처음 시작한 달: 홈 맨 위 변동지출 예산 잡기 */
+.start-budget { margin-bottom: 14px; border: 1.5px solid #cfe0d4; }
+.start-budget .sb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 14px; margin: 10px 0 6px; }
+.start-budget .sb-grid label > span { white-space: nowrap; }
+.start-budget .sb-grid label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.start-budget .sb-grid input { width: 120px; text-align: right; }
+.start-budget .sb-foot { margin-top: 8px; align-items: center; }
+
+/* 홈 요약 칸: 금액은 오른쪽 정렬 */
+.hg-a .tiles .tile b { display: block; text-align: right; }

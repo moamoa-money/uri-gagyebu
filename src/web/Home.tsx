@@ -77,6 +77,63 @@ function YearReport({ y, onSave }: { y: YearData; onSave: (n: number) => void })
   );
 }
 
+// 처음 시작한 달: 변동지출 예산이 하나도 없으면 홈 맨 위에서 바로 잡기 (예산은 원래 지난달 결산에서 정하는데, 처음엔 지난달 기록이 없어 줄이 안 보임)
+function StartBudget({ lines, month, onError, toast, reload }: { lines: BudgetLine[]; month: string; onError: (e: unknown) => void; toast: Toast; reload: () => void }) {
+  const vars = lines.filter((l) => l.category.grp === 'var' && !l.category.hidden && !l.category.moneynote);
+  const [v, setV] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [hide, setHide] = useState(() => localStorage.getItem('gb_start_budget_hide') === month);
+  if (hide || !vars.length || vars.some((l) => l.budget > 0)) return null;
+  const m = Number(month.slice(5));
+  const total = vars.reduce((n, l) => n + (parseAmount(v[l.category.id] ?? '') ?? 0), 0);
+  const save = async () => {
+    setBusy(true);
+    try {
+      for (const l of vars) {
+        const n = parseAmount(v[l.category.id] ?? '');
+        if (n) await api('/budgets', { categoryId: l.category.id, month, amount: n });
+      }
+      toast(`${m}월 변동지출 예산을 잡았어요. 다음 달부터는 월말 결산에서 고쳐요`);
+      reload();
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card start-budget">
+      <div className="row">
+        <b className="withico">
+          <Icon name={GROUP_ICON.var} /> {m}월 변동지출 예산부터 잡아요
+        </b>
+        <span className="spacer" />
+        <button className="btn sm ghost" onClick={() => (localStorage.setItem('gb_start_budget_hide', month), setHide(true))}>
+          나중에
+        </button>
+      </div>
+      <p className="muted small">처음 시작하는 달이라 여기서 한 번 정해요. 다음 달부터는 월말 결산 표의 '다음 달 예산' 칸에서 고쳐요.</p>
+      <div className="sb-grid">
+        {vars.map((l) => (
+          <label key={l.category.id}>
+            <span className="withico">
+              <Icon name={l.category.icon} /> {l.category.name}
+            </span>
+            <input className="text money" inputMode="numeric" placeholder="0" value={v[l.category.id] ?? ''} onChange={(e) => setV({ ...v, [l.category.id]: e.target.value })} onBlur={(e) => { const n = parseAmount(e.target.value); setV({ ...v, [l.category.id]: n ? won(n) : '' }); }} />
+          </label>
+        ))}
+      </div>
+      <div className="row sb-foot">
+        <span className="muted">합계 <b>{won(total)}</b>원</span>
+        <span className="spacer" />
+        <button className="btn main" disabled={busy || !total} onClick={() => void save()}>
+          {m}월 예산 저장
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function Home({ boot, onError, toast, go }: { boot: Boot; onError: (e: unknown) => void; toast: Toast; go: (hash: string) => void }) {
   const cover = useLookImage('cover', boot.coverVer);
   const [month, setMonth] = useState(monthOf(boot.today));
@@ -114,6 +171,7 @@ export function Home({ boot, onError, toast, go }: { boot: Boot; onError: (e: un
             단위 원 · 저축률 {t.saveRate === null ? '-' : `${(t.saveRate * 100).toFixed(1)}%`} · 지난달 지출 {won(d.prevTotals.spending)}
           </span>
         </div>
+      {isNow && <StartBudget lines={d.lines} month={month} onError={onError} toast={toast} reload={load} />}
       {/* 위아래 줄을 맞춘 바둑판: [다짐·요약칸 | 연간 리포트] / [월별 요약… | 무지출·빠른 입력] */}
       <div className="home-grid">
       <div className="hg-a">
