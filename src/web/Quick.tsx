@@ -54,11 +54,17 @@ export function Quick({ boot, onError, toast, go, embedded = false, onSaved }: {
   async function save() {
     const n = parseAmount(amount);
     if (!n) return onError(new Error('금액을 넣어 주세요.'));
-    if (fromOn && !from && kind !== 'transfer') return onError(new Error('어디서 나간 돈인지 통장·카드를 골라 주세요.'));
-    if (toOn && !to) return onError(new Error('어디로 들어간 돈인지 통장을 골라 주세요.'));
+    // 이체는 PC와 같게: 한쪽만 골라도 됨(입금만·출금만), 둘 다 비우면 안 됨
+    if (kind === 'transfer') {
+      if (!from && !to) return onError(new Error('나간 통장이나 들어간 통장 중 하나는 골라 주세요.'));
+      if (from && to && from === to) return onError(new Error('나간 통장과 들어간 통장이 같아요.'));
+    } else {
+      if (fromOn && !from) return onError(new Error('어디서 나간 돈인지 통장·카드를 골라 주세요.'));
+      if (toOn && !to) return onError(new Error('어디로 들어간 돈인지 통장을 골라 주세요.'));
+    }
     setBusy(true);
     try {
-      await api('/tx', { date, title: title.trim() || catName(kind === 'transfer' ? null : categoryId), amount: n, categoryId: kind === 'transfer' ? null : categoryId || null, fromAccount: fromOn ? from || null : null, toAccount: toOn ? to || null : null, memo: memo.trim() });
+      await api('/tx', { date, title: title.trim() || (kind === 'transfer' ? '' : catName(categoryId)), amount: n, categoryId: kind === 'transfer' ? null : categoryId || null, fromAccount: fromOn ? from || null : null, toAccount: toOn ? to || null : null, memo: memo.trim() });
       keep('kind', kind);
       keep('cat', categoryId);
       if (fromOn) keep('from', from);
@@ -120,7 +126,7 @@ export function Quick({ boot, onError, toast, go, embedded = false, onSaved }: {
           <label>
             <small>{isSpending(kind) ? '결제·출금' : '나간 통장'}</small>
             <select className="text" value={from} onChange={(e) => setFrom(e.target.value)}>
-              <option value="">골라 주세요</option>
+              <option value="">{kind === 'transfer' ? '비우면 한쪽만' : '골라 주세요'}</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -133,7 +139,7 @@ export function Quick({ boot, onError, toast, go, embedded = false, onSaved }: {
           <label>
             <small>들어간 통장</small>
             <select className="text" value={to} onChange={(e) => setTo(e.target.value)}>
-              <option value="">골라 주세요</option>
+              <option value="">{kind === 'transfer' ? '비우면 한쪽만' : '골라 주세요'}</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
