@@ -19,6 +19,11 @@
   ol { padding-left: 22px; margin: 6px 0; }
   .box { margin-top: 22px; padding: 14px 16px; background: #e6f0eb; border-radius: 10px; font-size: 15px; }
   #msg { margin-top: 12px; color: #b8433a; font-size: 14px; }
+  #state { margin-top: 10px; font-size: 14px; font-weight: 600; }
+  #state.on { color: #3f6e5a; } #state.off, #state.bad { color: #b8433a; }
+  .warn { margin-top: 16px; padding: 12px 14px; border-left: 4px solid #b8433a; background: #fff6f5; border-radius: 10px; font-size: 15px; }
+  .warn button { margin-top: 10px; }
+  .warn textarea { width: 100%; box-sizing: border-box; height: 90px; margin-top: 8px; font: 12px/1.5 Menlo, monospace; border: 1px solid #cfd6d1; border-radius: 8px; padding: 8px; color: #555; }
   a { color: #3f6e5a; }
 </style>
 </head>
@@ -35,10 +40,28 @@
   <input id="repo" autocomplete="off" autocapitalize="off" spellcheck="false">
   <p class="muted">설치할 때 정한 이름이라 보통 그대로 두면 돼요.</p>
 
+  <div id="state"></div>
   <button id="go">GitHub에서 켜기</button>
   <div id="msg"></div>
 
-  <div class="box">
+  <div id="fail" class="warn" style="display:none">
+    <b style="color:#b8433a">복사가 안 됐어요.</b> GitHub 창은 아직 열지 않았어요.<br>
+    아래 <b>[내용 복사]</b>를 누르면 복사 후 GitHub 화면이 열려요.
+    <button id="again" type="button">내용 복사</button>
+    <p class="muted" style="margin:6px 0 0">그래도 안 되면 아래 칸을 눌러 전체 선택 → 복사</p>
+    <textarea id="yml" readonly></textarea>
+  </div>
+
+  <div id="badbox" class="warn" style="display:none">
+    <b style="color:#b8433a">업데이트 파일은 있는데 내용이 달라서 작동하지 않아요.</b> (주소 같은 다른 글이 붙여넣어진 경우)
+    <ol>
+      <li><b>GitHub에서 고치기</b> → 내용 복사 + GitHub <b>고치기 화면</b>이 열림</li>
+      <li>안의 글 모두 지우기 (윈도우 Ctrl+A · 맥 ⌘A) → 붙여넣기 (Ctrl+V · ⌘V)</li>
+      <li>오른쪽 위 초록 <b>Commit changes...</b> → 한 번 더 초록 <b>Commit changes</b></li>
+    </ol>
+  </div>
+
+  <div class="box" id="steps">
     <b>GitHub 화면이 열리면</b>
     <ol>
       <li><b style="color:#c62828">바로 붙여넣지 마세요.</b> 열리자마자 커서가 맨 위 파일 이름 칸에 있어서, 그대로 붙여넣으면 오류가 나요. 아래 넓은 칸의 <b>Enter file contents here</b> 글자를 <b>먼저 한 번 클릭</b>한 뒤 <b>붙여넣기</b> 해요. (내용은 버튼을 누를 때 이미 복사됐어요 · 윈도우 Ctrl+V · 맥 ⌘V · 휴대폰은 길게 눌러 붙여넣기)
@@ -48,6 +71,7 @@
     </ol>
     끝이에요. 이 창은 닫아도 돼요.
   </div>
+  <details id="offhelp" class="muted" style="display:none;margin-top:14px"><summary>이미 만들었는데 '꺼져 있어요'라면?</summary>비공개 저장소는 여기서 확인 불가 — GitHub 내 저장소 › Actions 탭에 '원본에서 업데이트 받기'가 보이면 켜진 것. GitHub 화면이 '페이지를 찾을 수 없다'로 나오면 GitHub 로그인 먼저.</details>
   <p id="done" class="muted" style="display:none">✓ 내용을 복사했어요. 열린 GitHub 화면 아래 넓은 칸을 먼저 클릭한 뒤 붙여넣기 하세요.</p>
 </main>
 <script>
@@ -61,17 +85,55 @@
   // 깃허브가 내용을 주소에 담아 보내면 500 오류를 내서: 내용은 미리 받아 두었다가 누르는 순간 복사하고, 빈 새 파일 화면만 연다
   let text = '';
   fetch(UPSTREAM, { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((t) => { text = t; }).catch(() => {});
-  $('go').onclick = () => {
-    const id = $('id').value.trim().replace(/^@/, ''), repo = $('repo').value.trim();
+  const FILE = '.github/workflows/sync-upstream.yml';
+  let bad = false;
+  const read = () => ({ id: $('id').value.trim().replace(/^@/, ''), repo: $('repo').value.trim() });
+  // 내 저장소에 장치가 있는지 + 내용이 원본 장치가 맞는지 확인 (공개 저장소만 볼 수 있음)
+  const check = async () => {
+    const { id, repo } = read(); const st = $('state');
+    bad = false; $('badbox').style.display = 'none'; $('offhelp').style.display = 'none'; $('steps').style.display = '';
+    $('go').textContent = 'GitHub에서 켜기'; $('go').disabled = false; st.className = ''; st.textContent = '';
+    if (!/^[A-Za-z0-9-]+$/.test(id) || !/^[A-Za-z0-9._-]+$/.test(repo)) return;
+    st.textContent = '확인 중…';
+    try {
+      const r = await fetch(`https://api.github.com/repos/${id}/${repo}/contents/${FILE}`);
+      if (r.status === 404) { st.className = 'off'; st.textContent = '꺼져 있어요'; $('offhelp').style.display = ''; return; }
+      if (!r.ok) { st.textContent = ''; return; }
+      const j = await r.json();
+      const bin = atob((j.content || '').replace(/\s/g, ''));
+      const t = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+      if (t.includes('github.com/moamoa-money/uri-gagyebu') && t.includes('git fetch')) {
+        st.className = 'on'; st.textContent = '켜져 있어요 ✓'; $('go').disabled = true; $('steps').style.display = 'none';
+      } else {
+        bad = true; st.className = 'bad'; st.textContent = '내용이 잘못됐어요';
+        $('go').textContent = 'GitHub에서 고치기'; $('badbox').style.display = ''; $('steps').style.display = 'none';
+      }
+    } catch { st.textContent = ''; }
+  };
+  $('id').addEventListener('change', check); $('repo').addEventListener('change', check);
+  check();
+  const go = () => {
+    const { id, repo } = read();
     $('msg').textContent = '';
     if (!/^[A-Za-z0-9-]+$/.test(id)) { $('msg').textContent = 'GitHub 아이디를 확인해 주세요 (영어·숫자·- 만 들어가요).'; return; }
     if (!/^[A-Za-z0-9._-]+$/.test(repo)) { $('msg').textContent = '저장소 이름을 확인해 주세요.'; return; }
     if (!text) { $('msg').textContent = '원본을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.'; return; }
     localStorage.setItem(KEY, id);
-    navigator.clipboard.writeText(text).catch(() => {});
-    window.open(`https://github.com/${id}/${repo}/new/main?filename=${encodeURIComponent('.github/workflows/sync-upstream.yml')}`, '_blank');
-    $('done').style.display = 'block';
+    const target = bad ? `https://github.com/${id}/${repo}/edit/main/${FILE}` : `https://github.com/${id}/${repo}/new/main?filename=${encodeURIComponent(FILE)}`;
+    // 복사를 '먼저' 시작(창이 먼저 열리면 이 화면이 초점을 잃어 복사가 막힘) → 빈 창을 열어 두고 → 복사 성공 때만 GitHub로, 실패면 창 닫고 알림
+    let copying;
+    try { copying = navigator.clipboard.writeText(text); } catch (e) { copying = Promise.reject(e); }
+    const w = window.open('', '_blank');
+    copying.then(() => {
+      $('fail').style.display = 'none'; $('done').style.display = 'block';
+      if (w) { w.opener = null; w.location.href = target; } else window.open(target, '_blank');
+    }).catch(() => {
+      if (w) w.close();
+      $('done').style.display = 'none'; $('yml').value = text; $('fail').style.display = 'block';
+    });
   };
+  $('go').onclick = go; $('again').onclick = go;
+  $('yml').onfocus = (e) => e.target.select();
 </script>
 </body>
 </html>
