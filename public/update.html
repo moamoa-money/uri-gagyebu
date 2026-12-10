@@ -86,6 +86,8 @@
   let text = '';
   fetch(UPSTREAM, { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((t) => { text = t; }).catch(() => {});
   const FILE = '.github/workflows/sync-upstream.yml';
+  const hp = location.hostname.toLowerCase().split('.');
+  const cfId = hp.length === 4 && hp[2] === 'workers' && hp[3] === 'dev' ? hp[1] : '';
   let bad = false;
   const read = () => ({ id: $('id').value.trim().replace(/^@/, ''), repo: $('repo').value.trim() });
   // 내 저장소에 장치가 있는지 + 내용이 원본 장치가 맞는지 확인 (공개 저장소만 볼 수 있음)
@@ -97,7 +99,17 @@
     st.textContent = '확인 중…';
     try {
       const r = await fetch(`https://api.github.com/repos/${id}/${repo}/contents/${FILE}`);
-      if (r.status === 404) { st.className = 'off'; st.textContent = '꺼져 있어요'; $('offhelp').style.display = ''; return; }
+      if (r.status === 404) {
+        st.className = 'off';
+        // 앱 주소 uri-gagyebu.○○○.workers.dev 의 ○○○(클라우드플레어 아이디)를 GitHub 아이디로 넣는 실수가 흔해서 알아봄
+        // (두 아이디가 우연히 같은 분은 저장소가 있어서 여기까지 안 옴)
+        if (cfId && id.toLowerCase() === cfId) {
+          st.innerHTML = '이건 가계부 주소 속 아이디(Cloudflare 아이디)예요. 여기에는 <b>GitHub 아이디</b>를 넣어 주세요.<br><span class="muted">GitHub 아이디 확인: <a href="https://github.com" target="_blank" rel="noreferrer">github.com</a> 첫 화면 <b>Welcome to GitHub, ○○○</b> 의 ○○○</span>';
+          $('go').disabled = true; $('steps').style.display = 'none';
+          return;
+        }
+        st.textContent = '꺼져 있어요'; $('offhelp').style.display = ''; return;
+      }
       if (!r.ok) { st.textContent = ''; return; }
       const j = await r.json();
       const bin = atob((j.content || '').replace(/\s/g, ''));
