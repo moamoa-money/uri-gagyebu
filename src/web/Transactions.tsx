@@ -83,9 +83,11 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
   };
 
   const weekKey = (d: string) => `${d.slice(0, 7)}-${weekNo(d)}`;
-  const weeksIn = (rows: Tx[]) => new Set(rows.map((r) => weekKey(r.date))).size;
+  // 차감은 원래 거래 바로 밑에 보이므로, 원래 거래가 목록에 있으면 그 주로 센다
+  const shownDate = (t: Tx) => (t.parentId && t.parentDate && list?.rows.some((p) => p.id === t.parentId) ? t.parentDate : t.date);
+  const weeksIn = (rows: Tx[]) => new Set(rows.map((r) => weekKey(shownDate(r)))).size;
   function weekHead(rows: Tx[], wk: string, isOpen: boolean) {
-    const these = rows.filter((r) => weekKey(r.date) === wk);
+    const these = rows.filter((r) => weekKey(shownDate(r)) === wk);
     const m = wk.slice(0, 7);
     const w = Number(wk.slice(8));
     const r = weekRange(m, w);
@@ -112,7 +114,7 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
 
   // 체크한 지출을 가계부 외 지출(카테고리 없는 출금만)으로: 용돈으로 갚을 것·남의 몫. 카드에서 나간 금액은 그대로라 카드 앱과 계속 맞음
   async function toOutside(rows: Tx[]) {
-    const these = rows.filter((t) => t.categoryId && t.fromAccount && !t.toAccount);
+    const these = rows.filter((t) => t.categoryId && t.fromAccount && !t.toAccount && !t.parentId);
     const sum = these.reduce((n, t) => n + t.amount, 0);
     const list = these.map((t) => `· ${t.title} ${won(t.amount)}원`).join('\n');
     if (!confirm(`이 ${these.length}건(${won(sum)}원)을 가계부에서 제외할까요? (가계부 외 지출)\n카테고리만 빠지고, 카드·통장 기록과 금액은 그대로예요.\n\n${list}`)) return;
@@ -126,8 +128,20 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
     }
   }
 
+  async function openTx(t: Tx) {
+    if (!t.parentId) return setEditing(t);
+    const p = list?.rows.find((x) => x.id === t.parentId);
+    if (p) return setEditing(p);
+    try {
+      setEditing(await api<Tx>(`/tx/${t.parentId}`));
+    } catch (e) {
+      onError(e);
+    }
+  }
+
   async function remove(t: Tx) {
-    if (!confirm(`${shortDate(t.date)} ${t.title} ${won(t.amount)}원을 지울까요?`)) return;
+    const cuts = (list?.rows ?? []).filter((x) => x.parentId === t.id);
+    if (!confirm(`${shortDate(t.date)} ${t.title} ${won(t.amount)}원을 지울까요?${cuts.length ? `\n붙어 있는 차감 ${cuts.length}건도 함께 지워져요.` : ''}`)) return;
     try {
       await api(`/tx/${t.id}/delete`, {});
       toast('지웠어요');
@@ -293,16 +307,59 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
             </thead>
             <tbody>
               <TxRow boot={boot} onError={onError} onSaved={() => (toast('추가했어요'), load())} />
-              {list && (oldFirst ? [...list.rows].reverse() : list.rows).map((t, i, rows) => {
+              {list && (() => {
+                // 차감은 원래 거래 바로 밑에 붙여 보여 준다 (원래 거래가 이 목록에 없으면 따로 한 줄)
+                const ids = new Set(list.rows.map((t) => t.id));
+                const kids = new Map<string, Tx[]>();
+                for (const t of list.rows) if (t.parentId && ids.has(t.parentId)) kids.set(t.parentId, [...(kids.get(t.parentId) ?? []), t]);
+                const ordered: Tx[] = [];
+                for (const t of oldFirst ? [...list.rows].reverse() : list.rows) {
+                  if (t.parentId && ids.has(t.parentId)) continue;
+                  ordered.push(t);
+                  for (const k of (kids.get(t.id) ?? []).sort((a, b) => a.date.localeCompare(b.date))) ordered.push(k);
+                }
+                return ordered;
+              })().map((t, i, rows) => {
                 const c = cat(t.categoryId);
-                const wk = `${t.date.slice(0, 7)}-${weekNo(t.date)}`;
-                const newWeek = byWeek && (i === 0 || `${rows[i - 1].date.slice(0, 7)}-${weekNo(rows[i - 1].date)}` !== wk);
-                const firstWeek = `${list.rows[0].date.slice(0, 7)}-${weekNo(list.rows[0].date)}`;
+                const wk = weekKey(shownDate(t));
+                const newWeek = byWeek && (i === 0 || weekKey(shownDate(rows[i - 1])) !== wk);
+                const firstWeek = weekKey(shownDate(rows[0]));
                 const isOpen = !byWeek || (opened[wk] ?? (weeksIn(list.rows) <= 2 || wk === firstWeek));
                 const head = newWeek ? weekHead(rows, wk, isOpen) : null;
                 if (!isOpen) return head;
+                if (t.parentId) {
+                  // 차감 줄
+                  const inList = rows.some((x) => x.id === t.parentId);
+                  const lastKid = inList && rows[i + 1]?.parentId !== t.parentId;
+                  const parent = inList ? rows.find((x) => x.id === t.parentId)! : null;
+                  const net = parent ? parent.amount + rows.filter((x) => x.parentId === parent.id).reduce((n, x) => n + x.amount, 0) : 0;
+                  return (<Fragment key={t.id}>{head}
+                    <tr className={`click cut-row ${editing !== 'new' && editing?.id === t.parentId ? 'sel' : ''}`} onClick={() => openTx(t)} title="누르면 원래 거래가 열려요">
+                      <td className="pick" onClick={(e) => (e.stopPropagation(), togglePick(t.id))}>
+                        <input type="checkbox" checked={picked.has(t.id)} readOnly aria-label="합계에 넣기" />
+                      </td>
+                      <td>{shortDate(t.date)}</td>
+                      <td><span className="tag cut">차감</span></td>
+                      <td className="cut-title">↳ {t.title}{!inList && t.parentTitle && <span className="muted small"> · {t.parentDate ? shortDate(t.parentDate) + ' ' : ''}{t.parentTitle}</span>}</td>
+                      <td className="muted">—</td>
+                      <td className="muted">{accName(t.toAccount) || '—'}</td>
+                      <td className="r cutamt">−{won(Math.abs(t.amount))}</td>
+                      <td className="muted small">{t.memo}</td>
+                      <td className="muted small">{t.createdBy}</td>
+                    </tr>
+                    {lastKid && parent && (
+                      <tr className="cut-net">
+                        <td colSpan={6} />
+                        <td className="r" colSpan={1}>
+                          <span className="muted small">{c?.name ?? ''} 실제 부담</span> <b>{won(net)}</b>
+                        </td>
+                        <td colSpan={2} />
+                      </tr>
+                    )}
+                  </Fragment>);
+                }
                 return (<Fragment key={t.id}>{head}
-                  <tr key={t.id} className={`click ${editing !== 'new' && editing?.id === t.id ? 'sel' : ''}`} onClick={() => setEditing(t)}>
+                  <tr key={t.id} className={`click ${editing !== 'new' && editing?.id === t.id ? 'sel' : ''}`} onClick={() => openTx(t)}>
                     <td className="pick" onClick={(e) => (e.stopPropagation(), togglePick(t.id))}>
                       <input type="checkbox" checked={picked.has(t.id)} readOnly aria-label="합계에 넣기" />
                     </td>
@@ -344,7 +401,7 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
             <button className="btn" onClick={() => navigator.clipboard?.writeText(String(total)).then(() => toast('금액을 복사했어요'))}>
               금액 복사
             </button>
-            {rows.some((t) => t.categoryId && t.fromAccount && !t.toAccount) && (
+            {rows.some((t) => t.categoryId && t.fromAccount && !t.toAccount && !t.parentId) && (
               <button className="btn" onClick={() => toOutside(rows)} title="카테고리만 빼요. 카드·통장 기록과 금액은 그대로">
                 가계부에서 제외
               </button>
@@ -372,6 +429,7 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
                 if (editing !== 'new') setEditing(null);
                 load();
               }}
+              onCutsChanged={load}
             />
           </div>
         </div>

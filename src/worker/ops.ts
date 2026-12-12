@@ -99,7 +99,7 @@ export async function nospendView(env: Env, month: string) {
   const spentIn = (m: string) =>
     all(
       env,
-      "SELECT t.date AS d, SUM(t.amount) AS s, COUNT(*) AS n FROM transactions t JOIN categories c ON c.id = t.category_id WHERE c.grp IN ('var', 'fix', 'spc') AND t.recurring_id IS NULL AND t.amount > 0 AND t.date >= ? AND t.date <= ? GROUP BY t.date",
+      "SELECT t.date AS d, SUM(t.amount) AS s, COUNT(*) AS n FROM transactions t JOIN categories c ON c.id = t.category_id WHERE c.grp IN ('var', 'fix', 'spc') AND t.recurring_id IS NULL AND t.parent_id IS NULL AND t.amount > 0 AND t.date >= ? AND t.date <= ? GROUP BY t.date",
       [`${m}-01`, `${m}-31`],
       (r) => ({ date: String(r.d), amount: Number(r.s), count: Number(r.n) }),
     );
@@ -218,6 +218,7 @@ export interface TxQuery {
   account?: string;
   grp?: string; // var,fix,inc,sav,inv,transfer (쉼표로 여러 개)
   category?: string;
+  parent?: string; // 이 거래에 붙은 차감만
   limit?: number;
 }
 
@@ -232,6 +233,7 @@ export async function listTx(env: Env, query: TxQuery) {
   }
   if (query.account) (where.push('(t.from_account = ? OR t.to_account = ?)'), binds.push(query.account, query.account));
   if (query.category) (where.push('t.category_id = ?'), binds.push(query.category));
+  if (query.parent) (where.push('t.parent_id = ?'), binds.push(query.parent));
   // 대분류는 여러 개 고를 수 있다: grp=var,fix,transfer
   const grps = (query.grp ?? '').split(',').filter((g) => ['var', 'fix', 'spc', 'inc', 'sav', 'inv', 'transfer', 'unc'].includes(g));
   if (grps.length) {
@@ -244,7 +246,8 @@ export async function listTx(env: Env, query: TxQuery) {
     if (grps.includes('unc')) parts.push('(t.category_id IS NULL AND t.one_side = 0 AND (t.from_account IS NULL OR t.to_account IS NULL))');
     where.push(`(${parts.join(' OR ')})`);
   }
-  const sql = `SELECT t.* FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+  const sql = `SELECT t.*, p.title AS parent_title, p.date AS parent_date FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+    LEFT JOIN transactions p ON p.id = t.parent_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY t.date DESC, t.created_at DESC LIMIT ?`;
   // 한 번에 최대 5000건 (주별로 묶어 접어 두니 1~2년치도 무리 없음). 넘으면 화면에 '기간을 좁혀 달라'고 알림
   const max = Math.min(query.limit ?? 5000, 5000);
@@ -253,7 +256,7 @@ export async function listTx(env: Env, query: TxQuery) {
   if (more) rows.length = max;
   // 합계: 계좌를 골랐으면 그 계좌 기준 들어온 돈 − 나간 돈, 아니면 금액 합
   const total = query.account
-    ? rows.reduce((s, t) => s + (t.toAccount === query.account ? t.amount : 0) - (t.fromAccount === query.account ? t.amount : 0), 0)
+    ? rows.reduce((s, t) => s + (t.toAccount === query.account ? Math.abs(t.amount) : 0) - (t.fromAccount === query.account ? t.amount : 0), 0) // 차감(마이너스)도 들어온 돈
     : rows.reduce((s, t) => s + t.amount, 0);
   return { rows, total, count: rows.length, more };
 }
@@ -277,13 +280,22 @@ export async function saveTx(env: Env, user: User, input: Partial<Tx> & { id?: s
   const title = text(input.title, 100) || cat?.name || (oneSide ? (from ? '출금' : '입금') : '이체');
   const now = Date.now();
   const id = input.id || newId();
-  const exists = input.id ? await first(env, 'SELECT id FROM transactions WHERE id = ?', [input.id], (r) => r) : null;
+  const exists = input.id ? await first(env, 'SELECT id, parent_id FROM transactions WHERE id = ?', [input.id], (r) => ({ parent: r.parent_id ? String(r.parent_id) : null })) : null;
+  if (exists?.parent) throw new UserError('차감은 원래 거래를 눌러서 고쳐 주세요.');
+  const cutSum = exists ? await cutTotal(env, id) : 0;
+  if (cutSum > 0) {
+    // 차감이 붙은 거래: 지출 카테고리로만, 금액은 차감 합보다 작아질 수 없음
+    if (!cat || !isSpending(cat.grp)) throw new UserError('차감이 붙은 거래는 지출 카테고리만 돼요. 차감을 먼저 지워 주세요.');
+    if (amount < cutSum) throw new UserError(`차감 합계(${cutSum.toLocaleString('ko-KR')}원)보다 작게는 못 고쳐요.`);
+  }
   if (exists) {
     await run(
       env,
       `UPDATE transactions SET date = ?, title = ?, amount = ?, category_id = ?, from_account = ?, to_account = ?, memo = ?, unnecessary = ?, one_side = ?, updated_at = ? WHERE id = ?`,
       [input.date, title, amount, cat?.id ?? null, from, to, text(input.memo, 500), input.unnecessary ? 1 : 0, oneSide, now, id],
     );
+    // 붙은 차감도 같은 카테고리로 따라가게
+    if (cutSum > 0) await run(env, 'UPDATE transactions SET category_id = ? WHERE parent_id = ?', [cat!.id, id]);
   } else {
     await run(
       env,
@@ -296,12 +308,60 @@ export async function saveTx(env: Env, user: User, input: Partial<Tx> & { id?: s
   return first(env, 'SELECT * FROM transactions WHERE id = ?', [id], toTx);
 }
 
+export async function getTx(env: Env, id: string) {
+  const t = await first(env, 'SELECT * FROM transactions WHERE id = ?', [id], toTx);
+  if (!t) throw new UserError('거래를 찾을 수 없어요.');
+  return t;
+}
+
 export async function deleteTx(env: Env, user: User, id: string) {
   const t = await first(env, 'SELECT * FROM transactions WHERE id = ?', [id], toTx);
   if (!t) throw new UserError('이미 지워진 거래예요.');
-  await run(env, 'DELETE FROM transactions WHERE id = ?', [id]);
-  await log(env, user.name, 'tx.delete', t);
+  const cuts = await all(env, 'SELECT * FROM transactions WHERE parent_id = ?', [id], toTx);
+  await env.DB.batch([env.DB.prepare('DELETE FROM transactions WHERE parent_id = ?').bind(id), env.DB.prepare('DELETE FROM transactions WHERE id = ?').bind(id)]);
+  await log(env, user.name, 'tx.delete', cuts.length ? { ...t, cuts } : t);
   return { ok: true };
+}
+
+/** 이 거래에 붙은 차감 합계 (양수) */
+async function cutTotal(env: Env, parentId: string, exceptId?: string): Promise<number> {
+  const r = await first(env, 'SELECT COALESCE(SUM(amount), 0) AS s FROM transactions WHERE parent_id = ? AND id != ?', [parentId, exceptId ?? ''], (x) => Number(x.s));
+  return r ?? 0;
+}
+
+/** 차감 넣기·고치기: 원래 지출 거래에 '돌려받거나 다른 돈으로 메운 몫'을 붙인다.
+ *  저장은 양수 + 들어온 통장(to_account) + parent_id, 카테고리는 원래 거래와 같게 → 읽을 때 마이너스(toTx) */
+export async function saveCut(env: Env, user: User, input: { id?: string; parentId?: string; date?: string; title?: string; amount?: unknown; toAccount?: string; memo?: string }) {
+  const parent = input.parentId ? await first(env, 'SELECT * FROM transactions WHERE id = ?', [input.parentId], toTx) : null;
+  if (!parent || parent.parentId) throw new UserError('원래 거래를 찾을 수 없어요.');
+  const categories = await getCategories(env);
+  const cat = categories.find((c) => c.id === parent.categoryId);
+  if (!cat || !isSpending(cat.grp)) throw new UserError('차감은 지출 거래에만 붙일 수 있어요.');
+  if (!isDate(input.date)) throw new UserError('날짜를 골라 주세요.');
+  const amount = int(input.amount, '금액');
+  if (amount <= 0) throw new UserError('금액을 넣어 주세요.');
+  const accounts = await getAccounts(env);
+  if (!input.toAccount || !accounts.some((a) => a.id === input.toAccount)) throw new UserError('돈이 들어온 통장을 골라 주세요.');
+  const others = await cutTotal(env, parent.id, input.id);
+  if (others + amount > parent.amount) throw new UserError(`차감 합계가 원래 금액(${parent.amount.toLocaleString('ko-KR')}원)보다 클 수 없어요.`);
+  const title = text(input.title, 100) || '차감';
+  const memo = text(input.memo, 500);
+  const now = Date.now();
+  if (input.id) {
+    const old = await first(env, 'SELECT parent_id FROM transactions WHERE id = ?', [input.id], (r) => String(r.parent_id ?? ''));
+    if (old !== parent.id) throw new UserError('고칠 차감을 찾을 수 없어요.');
+    await run(env, 'UPDATE transactions SET date = ?, title = ?, amount = ?, category_id = ?, to_account = ?, memo = ?, updated_at = ? WHERE id = ?', [input.date, title, amount, cat.id, input.toAccount, memo, now, input.id]);
+  } else {
+    input.id = newId();
+    await run(
+      env,
+      `INSERT INTO transactions (id, date, title, amount, category_id, from_account, to_account, memo, unnecessary, one_side, parent_id, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, NULL, ?, ?, 0, 0, ?, ?, ?, ?)`,
+      [input.id, input.date, title, amount, cat.id, input.toAccount, memo, parent.id, user.name, now, now],
+    );
+  }
+  await log(env, user.name, 'tx.cut', { id: input.id, parent: parent.id, date: input.date, title, amount });
+  return first(env, 'SELECT * FROM transactions WHERE id = ?', [input.id], toTx);
 }
 
 // ---------- 이번 달 (홈) ----------

@@ -6,6 +6,7 @@ import { api } from './api';
 import type { Boot } from './data';
 import { DateInput } from './DateInput';
 import { ItemChips, useItemSuggest } from './ItemChips';
+import { Cuts } from './Cuts';
 
 type Kind = Group | 'transfer';
 const KINDS: { key: Kind; name: string }[] = [
@@ -17,7 +18,7 @@ const KINDS: { key: Kind; name: string }[] = [
   { key: 'transfer', name: '이체' },
 ];
 
-export function TxForm({ boot, tx, onDone, onCancel, onDelete, onError }: { boot: Boot; tx?: Tx | null; onDone: (t: Tx) => void; onCancel?: () => void; onDelete?: () => void; onError: (e: unknown) => void }) {
+export function TxForm({ boot, tx, onDone, onCancel, onDelete, onError, onCutsChanged }: { boot: Boot; tx?: Tx | null; onDone: (t: Tx) => void; onCancel?: () => void; onDelete?: () => void; onError: (e: unknown) => void; onCutsChanged?: () => void }) {
   const catOf = (id: string | null) => boot.categories.find((c) => c.id === id);
   const startKind: Kind = tx ? (tx.categoryId ? (catOf(tx.categoryId)?.grp ?? 'var') : 'transfer') : 'var';
   const [date, setDate] = useState(tx?.date ?? boot.today);
@@ -191,6 +192,13 @@ export function TxForm({ boot, tx, onDone, onCancel, onDelete, onError }: { boot
           <label className="check">
             <input type="checkbox" checked={unnecessary} onChange={(e) => setUnnecessary(e.target.checked)} /> 불필요한 지출이었음
           </label>
+        </>
+      )}
+
+      {tx && !tx.parentId && isSpending(catOf(tx.categoryId)?.grp) && (
+        <>
+          <label />
+          <Cuts boot={boot} tx={tx} onChanged={() => onCutsChanged?.()} onError={onError} />
         </>
       )}
 

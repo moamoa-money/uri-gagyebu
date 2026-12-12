@@ -34,6 +34,8 @@ import {
   deleteAccount,
   saveRecurring,
   saveTx,
+  saveCut,
+  getTx,
   setMonthBudget,
   setup, setBalanceAccounts, setSaveBasis, setYearTarget, yearView, reviewView, saveReviewNote, saveReviewCause, pledgesFor, savePledge, deletePledge, setPledgeResult, assetsView, undoMonthBudget, listMoneyNotes, saveMoneyNote,
   addMoneyItem,
@@ -87,10 +89,13 @@ async function api(request: Request, env: Env): Promise<Response> {
           account: q.get('account') ?? undefined,
           grp: q.get('grp') ?? undefined,
           category: q.get('category') ?? undefined,
+          parent: q.get('parent') ?? undefined,
           limit: q.get('limit') ? Number(q.get('limit')) : undefined,
         }),
       );
     if (path === '/tx' && method === 'POST') return json(await saveTx(env, user, body as never));
+    if ((m = path.match(/^\/tx\/([\w-]+)$/)) && method === 'GET') return json(await getTx(env, m[1]));
+    if (path === '/tx/cut' && method === 'POST') return json(await saveCut(env, user, body as never));
     if ((m = path.match(/^\/tx\/([\w-]+)\/delete$/)) && method === 'POST') return json(await deleteTx(env, user, m[1]));
     if (path === '/year') return json(await yearView(env, q.get('year') ?? ''));
     if (path === '/assets/exclude' && method === 'POST') return json(await setAssetTrendExclude(env, user, body));

@@ -72,6 +72,35 @@ describe('달 합계', () => {
   });
 });
 
+describe('차감 (원래 지출에 붙는 돌려받은 몫)', () => {
+  // 앱이 읽을 때 차감은 금액 마이너스 + 들어온 통장(toAccount) + parentId
+  const cats = [cat('의료비', 'var', 300_000), cat('외식', 'var')];
+  const accounts = [acc('카드'), acc('은행', 100_000)];
+  const txs = [
+    tx('2026-12-03', 200_000, { id: 'p1', categoryId: '의료비', fromAccount: '카드' }),
+    tx('2026-12-10', -50_000, { categoryId: '의료비', toAccount: '은행', parentId: 'p1' }), // 실비 → 은행
+    tx('2026-12-06', 122_780, { id: 'p2', categoryId: '외식', fromAccount: '카드' }),
+    tx('2026-12-08', -100_000, { categoryId: '외식', toAccount: '카드', parentId: 'p2' }), // 용돈에서 카드로
+    tx('2027-01-05', -30_000, { categoryId: '의료비', toAccount: '은행', parentId: 'p1' }), // 다음 달에 들어온 실비
+  ];
+  it('카테고리 합계·예산에서 빠지고 수입은 그대로', () => {
+    const t = monthTotals(txs, cats, '2026-12');
+    expect(t.var).toBe(200_000 - 50_000 + 122_780 - 100_000);
+    expect(t.inc).toBe(0);
+    const lines = budgetLines(txs, cats, '2026-12', (c) => c.budget);
+    expect(lines.find((l) => l.category.id === '의료비')?.actual).toBe(150_000);
+    expect(lines.find((l) => l.category.id === '외식')?.actual).toBe(22_780);
+  });
+  it('들어온 날짜의 달에서 빠진다 (지난달 결산은 그대로)', () => {
+    expect(monthTotals(txs, cats, '2027-01').var).toBe(-30_000);
+  });
+  it('통장 잔액: 들어온 통장에 더해지고, 카드는 원래 결제 그대로 갚을 돈', () => {
+    const b = accountBalances(accounts, txs, '2026-12-31');
+    expect(b.get('은행')).toBe(150_000);
+    expect(b.get('카드')).toBe(-200_000 - 122_780 + 100_000);
+  });
+});
+
 describe('예산 판정', () => {
   it('예산 안 ✅, 10%까지 ⚠, 넘으면 🚨, 예산 없는데 쓰면 ⚠', () => {
     expect(verdictOf(500_000, 450_000)).toBe('good');

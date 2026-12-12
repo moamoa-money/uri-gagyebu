@@ -35,7 +35,10 @@ export function CardSettle({ boot, card, accounts, onError, toast, onMoved }: { 
   const outside = outs.filter((t) => !t.categoryId && !t.toAccount);
   const outsideSum = outside.reduce((n, t) => n + t.amount, 0);
   // 가계부 외 지출 몫으로 카드에 들어온 돈 (입금만: 개인 용돈 통장, 동생이 보낸 돈)
-  const outsideIn = rows.filter((t) => t.toAccount === card.id && !t.fromAccount).reduce((n, t) => n + t.amount, 0);
+  const outsideIn = rows.filter((t) => t.toAccount === card.id && !t.fromAccount && !t.parentId).reduce((n, t) => n + t.amount, 0);
+  // 차감으로 카드에 들어온 돈 (예: 아웃백 중 용돈에서 낸 몫). 잔액에 이미 반영돼 갚을 돈을 줄여 줌
+  const cutIn = rows.filter((t) => t.parentId && t.toAccount === card.id);
+  const cutInSum = cutIn.reduce((n, t) => n + Math.abs(t.amount), 0);
   // 이미 다른 통장에서 카드로 옮긴 돈
   const moved = rows.filter((t) => t.toAccount === card.id && t.fromAccount).reduce((n, t) => n + t.amount, 0);
   const owe = Math.max(0, -card.balance); // 지금 카드에 남은 갚을 돈 (모든 달 합)
@@ -107,6 +110,24 @@ export function CardSettle({ boot, card, accounts, onError, toast, onMoved }: { 
                 ))}
               </td>
             </tr>
+          )}
+          {cutIn.length > 0 && (
+            <>
+              <tr>
+                <td>차감으로 카드에 들어온 돈</td>
+                <td className="r">{won(cutInSum)}</td>
+                <td />
+              </tr>
+              <tr>
+                <td colSpan={3} className="settle-out">
+                  {cutIn.map((t) => (
+                    <div key={t.id}>
+                      {Number(t.date.slice(5, 7))}/{Number(t.date.slice(8))} {t.title} <span className="muted">{won(Math.abs(t.amount))}{(() => { const p = rows.find((x) => x.id === t.parentId); return p ? ` · ${p.title} 차감` : ''; })()}</span>
+                    </div>
+                  ))}
+                </td>
+              </tr>
+            </>
           )}
           {moved > 0 && (
             <tr>

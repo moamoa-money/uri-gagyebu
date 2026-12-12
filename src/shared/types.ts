@@ -48,6 +48,9 @@ export interface Tx {
   memo: string;
   unnecessary: boolean;
   oneSide?: boolean; // 한쪽 이체(입금만·출금만)
+  parentId?: string | null; // 차감: 원래 지출 거래 id. 이때 amount 는 마이너스, toAccount = 돈이 들어온 통장
+  parentTitle?: string; // 거래 목록에서만: 원래 거래 이름·날짜
+  parentDate?: string;
   recurringId: string | null;
   createdBy: string | null;
 }

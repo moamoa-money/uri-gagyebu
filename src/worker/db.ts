@@ -56,13 +56,16 @@ export const toTx = (r: Row): Tx => ({
   id: str(r.id),
   date: str(r.date),
   title: str(r.title),
-  amount: num(r.amount),
+  // 차감 줄은 DB엔 양수로, 앱에선 마이너스로 (카테고리 합계에서 저절로 빠지게)
+  amount: r.parent_id ? -num(r.amount) : num(r.amount),
   categoryId: strOrNull(r.category_id),
   fromAccount: strOrNull(r.from_account),
   toAccount: strOrNull(r.to_account),
   memo: str(r.memo),
   unnecessary: num(r.unnecessary) !== 0,
   oneSide: num(r.one_side) === 1,
+  parentId: strOrNull(r.parent_id),
+  ...(r.parent_title !== undefined && r.parent_id ? { parentTitle: str(r.parent_title), parentDate: str(r.parent_date) } : {}),
   recurringId: strOrNull(r.recurring_id),
   createdBy: strOrNull(r.created_by),
 });

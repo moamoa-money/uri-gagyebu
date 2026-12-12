@@ -915,3 +915,16 @@ table.list.tx tr.newrow td:nth-child(5) select, table.list.tx tr.newrow td:nth-c
 table.list.tx tr.newrow .cell.money { max-width: 140px; }
 .bal b { display: block; text-align: right; }
 .bal .tile-unit { font-size: 0.7em; font-weight: 500; color: var(--muted); }
+
+/* 차감: 원래 거래 밑에 붙는 '돌려받거나 다른 돈으로 메운 몫' */
+.tag.cut { background: var(--soft); color: var(--accent); font-weight: 600; }
+.cutamt { color: var(--accent); font-weight: 600; }
+table.list tr.cut-row td { background: var(--tint); border-bottom: 1px dashed var(--line); }
+table.list tr.cut-row td.cut-title { padding-left: 22px; }
+table.list tr.cut-net td { background: var(--tint); padding-top: 2px; padding-bottom: 6px; white-space: nowrap; }
+.cuts { border-top: 1px solid var(--line); padding-top: 10px; }
+.cuts h4 { margin: 0 0 8px; font-size: 15px; }
+.cut-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--tint); border-radius: 10px; padding: 7px 12px; margin-bottom: 6px; }
+.cut-item .x { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 16px; margin-left: 6px; }
+.cut-sum { color: var(--accent); font-size: 14px; margin: 2px 0 8px; }
+.cut-form { border: 1.5px solid var(--accent); border-radius: 12px; padding: 10px 12px; margin: 6px 0 8px; }

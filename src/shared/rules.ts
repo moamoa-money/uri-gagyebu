@@ -29,7 +29,8 @@ export function accountBalances(accounts: Account[], txs: Tx[], untilDate?: stri
   for (const t of txs) {
     if (untilDate && t.date > untilDate) continue;
     if (t.fromAccount && bal.has(t.fromAccount)) bal.set(t.fromAccount, bal.get(t.fromAccount)! - t.amount);
-    if (t.toAccount && bal.has(t.toAccount)) bal.set(t.toAccount, bal.get(t.toAccount)! + t.amount);
+    // 차감은 금액이 마이너스지만 들어온 돈이라 그 통장엔 더한다
+    if (t.toAccount && bal.has(t.toAccount)) bal.set(t.toAccount, bal.get(t.toAccount)! + Math.abs(t.amount));
   }
   return bal;
 }
