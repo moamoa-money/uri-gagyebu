@@ -41,6 +41,13 @@ export function Quick({ boot, onError, toast, go, embedded = false, onSaved }: {
   const fromOn = kind !== 'inc';
   const toOn = !isSpending(kind);
   const catName = (id: string | null) => boot.categories.find((c) => c.id === id)?.name ?? '이체';
+  // 오늘 적은 것 꼬리표: 거래 화면과 같게 (카테고리 없는 줄 = 이체·가계부 제외·출금·입금)
+  const rowKind = (t: Tx) => {
+    if (t.categoryId) return catName(t.categoryId);
+    if (t.fromAccount && t.toAccount) return '이체';
+    if (t.fromAccount) return boot.accounts.find((a) => a.id === t.fromAccount)?.kind === '카드' ? '가계부 제외' : '출금';
+    return '입금';
+  };
 
   const loadRecent = useCallback(() => {
     api<TxList>(`/tx?from=${boot.today}&to=${boot.today}`).then((l) => setRecent(l.rows.slice(0, 8))).catch(onError);
@@ -194,7 +201,7 @@ export function Quick({ boot, onError, toast, go, embedded = false, onSaved }: {
           {recent.map((t) => (
             <div key={t.id} className="q-row">
               <span>{t.title}</span>
-              <span className="muted small">{catName(t.categoryId)}</span>
+              <span className="muted small">{rowKind(t)}</span>
               <b>{won(t.amount)}</b>
             </div>
           ))}

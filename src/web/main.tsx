@@ -25,6 +25,7 @@ import { Roadmap } from './Roadmap';
 import { Annual } from './Annual';
 import { Quick } from './Quick';
 import { UpdateNews } from './UpdateNews';
+import { UpdateBar } from './UpdateBar';
 import { Settings } from './Settings';
 import { Transactions } from './Transactions';
 import './styles.css';
@@ -277,6 +278,7 @@ function App() {
       <main>{body}<footer className="credit">© 2026 모아모아 · 판매·무단 재배포 금지</footer></main>
       {toastMsg && <div className="toast">{toastMsg}</div>}
       <UpdateNews installedOn={boot.installedOn ?? null} go={go} />
+      <UpdateBar />
     </>
   );
 }
