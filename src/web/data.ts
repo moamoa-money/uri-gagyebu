@@ -18,6 +18,7 @@ export interface Boot {
   coverVer?: string | null;
   stickerVer?: string | null;
   homeId?: string | null;
+  installedOn?: string | null; // 가계부를 처음 시작한 날(KST) — 이보다 오래된 업데이트 소식은 안 띄움
 }
 export type AccountWithBalance = Account & { balance: number };
 export interface TxList {

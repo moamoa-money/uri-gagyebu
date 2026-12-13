@@ -935,3 +935,14 @@ table.list tr.cut-net td { background: var(--tint); padding-top: 2px; padding-bo
 .q-excl-in { display: flex; align-items: center; gap: 6px; }
 .q-excl-in .text { font-size: 16px; padding: 10px; width: 50%; text-align: right; box-sizing: border-box; }
 .q-excl .help { margin-top: 2px; }
+/* 업데이트 안내 창 */
+.side-col.as-modal.news-modal { z-index: 120; }
+.side-col.as-modal > .card.news-pop { width: min(460px, 100%); border-radius: 18px; padding: 22px 22px 18px; }
+.news-pop h3 { margin: 0 0 2px; font-size: 19px; color: var(--accent); }
+.news-sub { margin-bottom: 14px; }
+.news-item { background: var(--tint); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.news-item b { display: block; font-size: 16px; margin: 1px 0 3px; }
+.news-item p { margin: 0; font-size: 14.5px; }
+.news-item a { display: inline-block; margin-top: 6px; font-size: 14px; font-weight: 700; color: var(--accent); text-decoration: underline; }
+.news-btns { display: flex; justify-content: flex-end; margin-top: 6px; }
+.news-btns .btn { padding: 9px 22px; font-size: 15.5px; }

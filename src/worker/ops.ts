@@ -198,7 +198,10 @@ export async function bootstrap(env: Env, user: User) {
   // 스티커 보관함이 바뀐 표시 (장 수 + 마지막으로 바뀐 때). 0024 표가 아직 없으면 없음으로
   const st = await first(env, "SELECT COUNT(*) AS n, MAX(created_at) AS t FROM look_images WHERE kind = 'sticker'", [], (r) => ({ n: Number(r.n), t: Number(r.t ?? 0) })).catch(() => null);
   const stickerVer = st && st.n > 0 ? `${st.n}-${st.t}` : null;
-  return { user, users, household: household ?? '우리집 가계부', today: today(), categories, accounts, recurring, groups: GROUPS, accountKinds: ACCOUNT_KINDS, balanceAccounts: pinned ? (JSON.parse(pinned) as string[]) : null, featureLoan, nospendCal, theme: theme ?? 'green', lookStyle: lookStyle === 'soft' ? 'soft' : 'flat', coverVer, stickerVer, homeId: coverVer ? homeId : null };
+  // 처음 시작한 날 = 가장 먼저 만든 가족 계정의 날 (업데이트 안내 창: 설치 전 소식은 안 띄움)
+  const firstUser = await first(env, 'SELECT MIN(created_at) AS t FROM users', [], (r) => Number(r.t ?? 0));
+  const installedOn = firstUser ? kstToday(firstUser) : null;
+  return { user, users, household: household ?? '우리집 가계부', today: today(), categories, accounts, recurring, groups: GROUPS, accountKinds: ACCOUNT_KINDS, balanceAccounts: pinned ? (JSON.parse(pinned) as string[]) : null, featureLoan, nospendCal, theme: theme ?? 'green', lookStyle: lookStyle === 'soft' ? 'soft' : 'flat', coverVer, stickerVer, homeId: coverVer ? homeId : null, installedOn };
 }
 
 // 거래 화면 위 "통장 잔액"에 보일 통장 (사람마다 따로 기억)
