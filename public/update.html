@@ -25,11 +25,29 @@
   .warn button { margin-top: 10px; }
   .warn textarea { width: 100%; box-sizing: border-box; height: 90px; margin-top: 8px; font: 12px/1.5 Menlo, monospace; border: 1px solid #cfd6d1; border-radius: 8px; padding: 8px; color: #555; }
   a { color: #3f6e5a; }
+  /* 설치 마무리 (?setup=1) */
+  .steps { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: #6b736e; margin: 4px 0 12px; }
+  .steps .n { display: inline-flex; align-items: center; justify-content: center; width: 21px; height: 21px; border-radius: 50%; border: 1.5px solid #cfd6d1; font-size: 12px; margin-right: 2px; }
+  .steps .on { color: #3f6e5a; font-weight: 700; } .steps .on .n { border-color: #3f6e5a; }
+  .steps .done .n { background: #3f6e5a; border-color: #3f6e5a; color: #fff; }
+  .steps .bar { width: 24px; height: 1px; background: #cfd6d1; }
+  .linkbtn { display: block; margin: 16px auto 0; width: auto; padding: 4px; background: none; color: #6b736e; font-size: 13px; font-weight: 400; text-decoration: underline; }
+  .line { background: #fff; color: #3f6e5a; border: 1px solid #3f6e5a; }
+  #fin { text-align: center; }
+  #fin svg { color: #3f6e5a; margin: 8px 0 4px; }
 </style>
 </head>
 <body>
-<main>
-  <h1>🌱 자동 업데이트 켜기</h1>
+<main id="fin" style="display:none">
+  <svg width="56" height="56" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="28" cy="28" r="26"/><path d="M17 29l7.5 7.5L39 21" stroke-width="2.6"/></svg>
+  <h1>설치가 끝났어요</h1>
+  <div class="steps" style="justify-content:center"><span class="done"><span class="n">✓</span> 이름·비밀번호</span><span class="bar"></span><span class="done"><span class="n">✓</span> 자동 업데이트</span></div>
+  <p class="muted">이제 새 기능은 저절로 들어와요.</p>
+  <button onclick="location.replace('/')">가계부 쓰러 가기</button>
+</main>
+<main id="main">
+  <h1 id="title">🌱 자동 업데이트 켜기</h1>
+  <div class="steps" id="setupSteps" style="display:none"><span class="done"><span class="n">✓</span> 이름·비밀번호</span><span class="bar"></span><span class="on"><span class="n">2</span> 자동 업데이트</span></div>
   <p>한 번만 해 두면, 매일 새벽 3시에 새 기능을 저절로 받아요.<br><span class="muted">기록한 가계부 내용은 그대로 있어요.</span></p>
 
   <label for="id">내 GitHub 아이디</label>
@@ -73,6 +91,16 @@
   </div>
   <details id="offhelp" class="muted" style="display:none;margin-top:14px"><summary>이미 만들었는데 '꺼져 있어요'라면?</summary>비공개 저장소는 여기서 확인 불가 — GitHub 내 저장소 › Actions 탭에 '원본에서 업데이트 받기'가 보이면 켜진 것. GitHub 화면이 '페이지를 찾을 수 없다'로 나오면 GitHub 로그인 먼저.</details>
   <p id="done" class="muted" style="display:none">✓ 내용을 복사했어요. 열린 GitHub 화면 아래 넓은 칸을 먼저 클릭한 뒤 붙여넣기 하세요.</p>
+  <button id="privLink" class="linkbtn" type="button" style="display:none">저장소를 비공개로 만들었어요</button>
+</main>
+<main id="priv" style="display:none">
+  <h1>마지막 단계: 자동 업데이트 켜기</h1>
+  <div class="steps"><span class="done"><span class="n">✓</span> 이름·비밀번호</span><span class="bar"></span><span class="on"><span class="n">2</span> 자동 업데이트</span></div>
+  <div class="box" style="background:#fff;border:1px solid #cfd6d1">비공개 저장소는 가계부가 확인할 수 없어요.<br>아래 버튼으로 내 GitHub <b>Actions</b> 화면을 열어 <b>'원본에서 업데이트 받기'</b>가 보이면 켜진 거예요.</div>
+  <button id="openActions" class="line" type="button">내 Actions 화면 열기</button>
+  <button id="privDone" type="button">보였어요, 설치 마치기</button>
+  <div id="privMsg" style="margin-top:12px;color:#b8433a;font-size:14px"></div>
+  <button id="privBack" class="linkbtn" type="button">← 돌아가기</button>
 </main>
 <script>
   const KEY = 'gb_github_id';
@@ -89,6 +117,28 @@
   const hp = location.hostname.toLowerCase().split('.');
   const cfId = hp.length === 4 && hp[2] === 'workers' && hp[3] === 'dev' ? hp[1] : '';
   let bad = false;
+  // 설치 마무리 모드 (?setup=1): 새 설치는 여기까지 마쳐야 가계부로 들어감 → 켜짐 확인(또는 비공개 본인 확인) 때 서버에 '마침' 표시
+  const SETUP = new URLSearchParams(location.search).get('setup') === '1';
+  const finish = (how) => fetch('/api/update-done', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Gagyebu': '1' }, credentials: 'same-origin', body: JSON.stringify({ how }) })
+    .then((r) => { if (r.status === 401) return location.replace('/'); if (!r.ok) throw 0; $('main').style.display = 'none'; $('priv').style.display = 'none'; $('fin').style.display = ''; })
+    .catch(() => { $('msg').textContent = '잠깐 문제가 생겼어요. 다시 해 주세요.'; $('privMsg').textContent = '잠깐 문제가 생겼어요. 다시 해 주세요.'; });
+  if (SETUP) {
+    $('title').textContent = '마지막 단계: 자동 업데이트 켜기';
+    $('setupSteps').style.display = ''; $('privLink').style.display = '';
+    $('steps').lastChild.textContent = ' 끝나면 이 화면으로 돌아오세요. 저절로 확인해요.';
+    $('privLink').onclick = () => { $('main').style.display = 'none'; $('priv').style.display = ''; };
+    $('privBack').onclick = () => { $('priv').style.display = 'none'; $('main').style.display = ''; };
+    $('openActions').onclick = () => {
+      const { id, repo } = read();
+      if (!/^[A-Za-z0-9-]+$/.test(id)) { $('privMsg').textContent = '앞 화면에서 GitHub 아이디를 먼저 넣어 주세요.'; return; }
+      localStorage.setItem(KEY, id); $('privMsg').textContent = '';
+      window.open(`https://github.com/${id}/${repo}/actions`, '_blank', 'noopener');
+    };
+    $('privDone').onclick = () => {
+      if (!/^[A-Za-z0-9-]+$/.test(read().id)) { $('privMsg').textContent = '앞 화면에서 GitHub 아이디를 먼저 넣어 주세요.'; return; }
+      finish('private');
+    };
+  }
   const read = () => ({ id: $('id').value.trim().replace(/^@/, ''), repo: $('repo').value.trim() });
   // 내 저장소에 장치가 있는지 + 내용이 원본 장치가 맞는지 확인 (공개 저장소만 볼 수 있음)
   const check = async () => {
@@ -116,6 +166,7 @@
       const t = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
       if (t.includes('github.com/moamoa-money/uri-gagyebu') && t.includes('git fetch')) {
         st.className = 'on'; st.textContent = '켜져 있어요 ✓'; $('go').disabled = true; $('steps').style.display = 'none';
+        if (SETUP) finish('on');
       } else {
         bad = true; st.className = 'bad'; st.textContent = '내용이 잘못됐어요';
         $('go').textContent = 'GitHub에서 고치기'; $('badbox').style.display = ''; $('steps').style.display = 'none';
@@ -145,6 +196,9 @@
     });
   };
   $('go').onclick = go; $('again').onclick = go;
+  // 깃허브에서 저장하고 이 창으로 돌아오면 저절로 다시 확인
+  const again = () => document.visibilityState === 'visible' && $('state').className !== 'on' && check();
+  addEventListener('focus', again); document.addEventListener('visibilitychange', again);
   $('yml').onfocus = (e) => e.target.select();
 </script>
 </body>

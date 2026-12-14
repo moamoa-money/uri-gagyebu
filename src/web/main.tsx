@@ -44,6 +44,18 @@ interface Status {
   setup: boolean;
   user: { name: string } | null;
   names: string[];
+  upd?: boolean | null;
+}
+
+// 설치 마무리 단계 표시: 1 첫 가족(이름·비밀번호) · 2 자동 업데이트 — 2단계 화면은 /update.html?setup=1
+function Steps() {
+  return (
+    <div className="setup-steps">
+      <span className="on"><span className="stp-n">1</span> 이름·비밀번호</span>
+      <span className="bar" />
+      <span><span className="stp-n">2</span> 자동 업데이트</span>
+    </div>
+  );
 }
 
 function Recover({ names, onOk, onBack }: { names: string[]; onOk: () => void; onBack: () => void }) {
@@ -132,7 +144,8 @@ function Login({ status, onOk }: { status: Status; onOk: () => void }) {
   if (recover) return <Recover names={status.names} onOk={onOk} onBack={() => setRecover(false)} />;
   return (
     <div className="login">
-      <h1>{status.setup ? '가계부 시작하기' : '우리집 가계부'}</h1>
+      <h1>{status.setup ? '설치 마무리' : '우리집 가계부'}</h1>
+      {status.setup && <Steps />}
       {status.setup && <p className="muted">처음 한 번만 이름과 비밀번호를 정해요. 가족은 나중에 설정에서 추가할 수 있어요.</p>}
       <div className="vform">
         {status.setup && (
@@ -157,7 +170,7 @@ function Login({ status, onOk }: { status: Status; onOk: () => void }) {
         <input className="text" type="password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()} placeholder={status.setup ? '6자 이상' : ''} />
         <label />
         <button className="btn main" onClick={submit}>
-          {status.setup ? '시작하기' : '들어가기'}
+          {status.setup ? '다음' : '들어가기'}
         </button>
         {err && (
           <>
@@ -216,6 +229,11 @@ function App() {
 
   if (!status) return null;
   if (!status.user) return <Login status={status} onOk={loadStatus} />;
+  // 새 설치: 자동 업데이트 켜기를 마쳐야 가계부로 들어감
+  if (status.upd === false) {
+    location.replace('/update.html?setup=1');
+    return null;
+  }
   if (!boot) return <p className="muted" style={{ padding: 30 }}>불러오는 중…</p>;
 
   const go = (h: string) => (location.hash = h);

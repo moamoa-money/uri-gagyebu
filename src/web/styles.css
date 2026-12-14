@@ -950,3 +950,10 @@ table.list tr.cut-net td { background: var(--tint); padding-top: 2px; padding-bo
 .updbar { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 130; display: flex; align-items: center; gap: 14px; padding: 10px 10px 10px 18px; background: #fff; border-radius: 14px; box-shadow: 0 6px 24px #0003; white-space: nowrap; font-weight: 700; }
 .updbar .ico { color: var(--accent); }
 .updbar .btn { padding: 9px 18px; font-size: 15.5px; }
+
+/* 설치 마무리 단계 표시 (2단계 화면은 public/update.html) */
+.setup-steps { display: flex; justify-content: flex-start; align-items: center; gap: 8px; font-size: 13.5px; color: var(--muted, #7a7f7b); margin: 4px 0 10px; }
+.setup-steps .stp-n { display: inline-flex; align-items: center; justify-content: center; width: 21px; height: 21px; border-radius: 50%; border: 1.5px solid #d6dbd7; font-size: 12px; margin-right: 2px; }
+.setup-steps .on { color: var(--accent); font-weight: 700; }
+.setup-steps .on .stp-n { border-color: var(--accent); }
+.setup-steps .bar { flex: 0 0 24px; width: 24px; height: 1px; background: #d6dbd7; }

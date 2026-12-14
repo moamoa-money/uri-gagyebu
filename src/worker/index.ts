@@ -1,7 +1,7 @@
 // 우리집 가계부 서버 입구: /api/* 는 여기서, 나머지는 화면 파일
 
 import { clearCookie, currentUser, hasUsers, login, recoverPassword, sessionCookie } from './auth';
-import { UserError, all, getUsers, type Env } from './db';
+import { UserError, all, getSetting, getUsers, setSetting, type Env } from './db';
 import {
   accountsView,
   addUser,
@@ -56,7 +56,7 @@ async function api(request: Request, env: Env): Promise<Response> {
   try {
     if (path === '/status') {
       const user = await currentUser(env, request);
-      return json({ setup: !(await hasUsers(env)), user, names: user ? [] : (await getUsers(env)).map((u) => u.name) });
+      return json({ setup: !(await hasUsers(env)), user, names: user ? [] : (await getUsers(env)).map((u) => u.name), upd: user ? (await getSetting(env, 'upd_ok')) !== null : null });
     }
     if (path === '/setup' && method === 'POST') {
       if (await hasUsers(env)) return json({ error: '이미 시작한 가계부예요. 로그인해 주세요.' }, 400);
@@ -79,6 +79,8 @@ async function api(request: Request, env: Env): Promise<Response> {
     const q = url.searchParams;
     let m: RegExpMatchArray | null;
 
+    // 설치 마무리: 자동 업데이트 켜기를 마침 ('on' = update.html이 깃허브에서 확인, 'private' = 비공개라 본인이 확인)
+    if (path === '/update-done' && method === 'POST') return json((await setSetting(env, 'upd_ok', body.how === 'private' ? 'private' : 'on'), { ok: true }));
     if (path === '/bootstrap') return json(await bootstrap(env, user));
     if (path === '/tx' && method === 'GET')
       return json(
