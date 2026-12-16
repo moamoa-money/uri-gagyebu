@@ -1,11 +1,29 @@
 // 무지출 달력: 그달 변동·고정 지출이 없었던 날에 초록 동그라미 (고정지출 자동·한꺼번에 넣기는 빼고 셈)
 import { useEffect, useState } from 'react';
 import { won } from '../shared/rules';
+import { addDays, monthRange } from '../shared/dates';
 import { api } from './api';
 import { NewBadge } from './NewBadge';
 
-interface Data { month: string; today: string; spent: { date: string; amount: number; count: number }[]; passedDays: number; prevNoSpend: number }
+interface Data { month: string; today: string; from?: string; to?: string; spent: { date: string; amount: number; count: number }[]; passedDays: number; prevNoSpend: number }
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** 그달(한 달 시작일 따름) 날짜 칸: 요일 맞춰 앞을 비우고, 날마다 { 날짜, 보일 글자, 지났는지 } */
+function periodCells(d: Data) {
+  const from = d.from ?? monthRange(d.month).from;
+  const to = d.to ?? monthRange(d.month).to;
+  const lastPast = d.passedDays > 0 ? addDays(from, d.passedDays - 1) : '';
+  const cells: ({ ds: string; label: string; past: boolean } | null)[] = Array(new Date(from + 'T00:00:00Z').getUTCDay()).fill(null);
+  for (let ds = from; ds <= to; ds = addDays(ds, 1)) {
+    const day = Number(ds.slice(8));
+    // 시작일이 1이 아니면 달이 바뀌는 첫날·기간 첫날에 'M/D'로 표시
+    const label = from.slice(8) !== '01' && (day === 1 || ds === from) ? `${Number(ds.slice(5, 7))}/${day}` : String(day);
+    cells.push({ ds, label, past: !!lastPast && ds <= lastPast });
+  }
+  while (cells.length % 7) cells.push(null);
+  return { cells, lastPast };
+}
+const noSpendDays = (d: Data, lastPast: string) => d.passedDays - d.spent.filter((s) => s.date <= lastPast).length;
 
 export function NoSpendCard({ month, onError, go }: { month: string; onError: (e: unknown) => void; go: (h: string) => void }) {
   const [d, setD] = useState<Data | null>(null);
@@ -13,13 +31,10 @@ export function NoSpendCard({ month, onError, go }: { month: string; onError: (e
     api<Data>(`/nospend?month=${month}`).then(setD).catch(onError);
   }, [month, onError]);
   if (!d) return null;
-  const y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
-  const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
-  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const m = Number(month.slice(5, 7));
   const spent = new Map(d.spent.map((s) => [s.date, s]));
-  const cells: (number | null)[] = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
-  while (cells.length % 7) cells.push(null);
-  const noSpend = d.passedDays - d.spent.filter((s) => Number(s.date.slice(8)) <= d.passedDays).length;
+  const { cells, lastPast } = periodCells(d);
+  const noSpend = noSpendDays(d, lastPast);
   return (
     <div className="card nospend">
       <h3 className="row">
@@ -33,21 +48,20 @@ export function NoSpendCard({ month, onError, go }: { month: string; onError: (e
         {WD.map((w, i) => (
           <div key={w} className={`ns-wd ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}`}>{w}</div>
         ))}
-        {cells.map((n, i) => {
-          if (!n) return <div key={i} />;
-          const ds = `${month}-${String(n).padStart(2, '0')}`;
+        {cells.map((c, i) => {
+          if (!c) return <div key={i} />;
+          const { ds, past } = c;
           const s = spent.get(ds);
-          const past = n <= d.passedDays;
           const cls = !past ? 'future' : s ? 'spent' : 'free';
           return (
             <button
               key={i}
               type="button"
-              className={`ns-day ${cls} ${ds === d.today ? 'today' : ''}`}
+              className={`ns-day ${cls} ${ds === d.today ? 'today' : ''} ${c.label.includes('/') ? 'md' : ''}`}
               title={!past ? '' : s ? `${s.count}건 ${won(s.amount)}원` : '무지출'}
               onClick={() => s && go(`#/tx?day=${ds}`)}
             >
-              {n}
+              {c.label}
             </button>
           );
         })}
@@ -71,7 +85,7 @@ export function NoSpendStat({ month, onError }: { month: string; onError: (e: un
     api<Data>(`/nospend?month=${month}`).then(setD).catch(onError);
   }, [month, onError]);
   if (!d || d.passedDays === 0) return null;
-  const n = d.passedDays - d.spent.filter((s) => Number(s.date.slice(8)) <= d.passedDays).length;
+  const n = noSpendDays(d, periodCells(d).lastPast);
   const diff = n - d.prevNoSpend;
   return (
     <span title={`지난달 ${d.prevNoSpend}일`}>
@@ -90,13 +104,10 @@ export function NoSpendMini({ month, onError }: { month: string; onError: (e: un
     api<Data>(`/nospend?month=${month}`).then(setD).catch(onError);
   }, [month, onError]);
   if (!d) return null;
-  const y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
-  const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
-  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const m = Number(month.slice(5, 7));
   const spent = new Set(d.spent.map((s) => s.date));
-  const cells: (number | null)[] = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
-  while (cells.length % 7) cells.push(null);
-  const n = d.passedDays - d.spent.filter((s) => Number(s.date.slice(8)) <= d.passedDays).length;
+  const { cells, lastPast } = periodCells(d);
+  const n = noSpendDays(d, lastPast);
   return (
     <div className="cf-ns">
       <div className="cf-ns-head">
@@ -108,11 +119,10 @@ export function NoSpendMini({ month, onError }: { month: string; onError: (e: un
         ))}
         {cells.map((x, i) => {
           if (!x) return <div key={i} />;
-          const ds = `${month}-${String(x).padStart(2, '0')}`;
-          const past = x <= d.passedDays;
+          const { ds, past } = x;
           return (
-            <div key={i} className={`cf-ns-day ${!past ? 'future' : spent.has(ds) ? 'spent' : 'free'}`}>
-              {x}
+            <div key={i} className={`cf-ns-day ${!past ? 'future' : spent.has(ds) ? 'spent' : 'free'} ${x.label.includes('/') ? 'md' : ''}`}>
+              {x.label}
             </div>
           );
         })}

@@ -9,9 +9,12 @@ import { GROUP_ICON, Icon, ICONS, iconKey } from './Icon';
 import type { Boot, Toast } from './data';
 import { NotionCleanup } from './NotionCleanup';
 import { ExportYear } from './ExportYear';
+import { MonthStartPicker } from './MonthStart';
+import { monthOf, rangeText } from '../shared/dates';
 
-export function Settings({ boot, onError, toast, reloadBoot }: { boot: Boot; onError: (e: unknown) => void; toast: Toast; reloadBoot: () => void }) {
-  const [tab, setTab] = useState<'cat' | 'rec' | 'family' | 'feature' | 'look' | 'notion'>('cat');
+type STab = 'cat' | 'rec' | 'month' | 'family' | 'feature' | 'look' | 'notion';
+export function Settings({ boot, onError, toast, reloadBoot, initialTab }: { boot: Boot; onError: (e: unknown) => void; toast: Toast; reloadBoot: () => void; initialTab?: string }) {
+  const [tab, setTab] = useState<STab>(['cat', 'rec', 'month', 'family', 'feature', 'look'].includes(initialTab ?? '') ? (initialTab as STab) : 'cat');
   // 예전에 노션에서 가져온 가계부만 '정리' 탭을 보여 준다
   const [notionDate, setNotionDate] = useState<string | null>(null);
   useEffect(() => {
@@ -25,8 +28,9 @@ export function Settings({ boot, onError, toast, reloadBoot }: { boot: Boot; onE
           [
             ['cat', '카테고리', '예산'],
             ['rec', '고정지출', '등록'],
+            ['month', '한 달', '시작일'],
             ['family', '가족', '비밀번호'],
-            ['feature', '더 쓰는', '기능'],
+            ['feature', '추가', '기능'],
             ['look', '꾸미기', ''],
             ...(boot.user.role === 'owner' && notionDate ? ([['notion', '노션 가져온', '것 정리']] as const) : []),
           ] as const
@@ -38,6 +42,7 @@ export function Settings({ boot, onError, toast, reloadBoot }: { boot: Boot; onE
       </div>
       {tab === 'cat' && <Categories boot={boot} onError={onError} toast={toast} reloadBoot={reloadBoot} />}
       {tab === 'rec' && <RecurringList boot={boot} onError={onError} toast={toast} reloadBoot={reloadBoot} />}
+      {tab === 'month' && <MonthStartSettings boot={boot} onError={onError} toast={toast} reloadBoot={reloadBoot} />}
       {tab === 'family' && <Family boot={boot} onError={onError} toast={toast} reloadBoot={reloadBoot} />}
       {tab === 'notion' && notionDate && (
         <NotionCleanup
@@ -59,13 +64,59 @@ export function Settings({ boot, onError, toast, reloadBoot }: { boot: Boot; onE
 
 type P = { boot: Boot; onError: (e: unknown) => void; toast: Toast; reloadBoot: () => void };
 
+/** 한 달 시작일 (가족 공용) — 월급날에 맞춰 25일~다음 달 24일처럼 */
+function MonthStartSettings({ boot, onError, toast, reloadBoot }: P) {
+  const cur = boot.monthCfg ?? { start: 1, label: 'end' as const };
+  const [start, setStart] = useState(cur.start);
+  const [label, setLabel] = useState<'end' | 'start'>(cur.label);
+  const changed = start !== cur.start || (start !== 1 && label !== cur.label);
+  async function save() {
+    try {
+      await api('/month-cfg', { start, label });
+      toast(start === 1 ? '한 달을 1일~말일로 셀게요' : `한 달을 ${start}일부터 셀게요`);
+      reloadBoot();
+    } catch (e) {
+      onError(e);
+    }
+  }
+  const nowMonth = monthOf(boot.today);
+  return (
+    <div className="card" style={{ maxWidth: 620 }}>
+      <h3>한 달 시작일</h3>
+      <MonthStartPicker today={boot.today} start={start} label={label} onChange={(s, l) => (setStart(s), setLabel(l))} />
+      <div className="row" style={{ marginTop: 14, gap: 12 }}>
+        <button className="btn main" disabled={!changed} onClick={save}>
+          저장
+        </button>
+        {!changed && (
+          <span className="muted small">
+            지금 이번 달: {Number(nowMonth.slice(5))}월 ({rangeText(nowMonth)})
+          </span>
+        )}
+      </div>
+      <details className="help">
+        <summary>바꾸면 무엇이 달라지나요?</summary>
+        <ul>
+          <li>거래 화면의 '이번 달·지난달', 월말 결산, 예산, 홈 월별 표, 자산 추이, 단기로드맵이 모두 고른 기간으로 묶여요.</li>
+          <li>적어 둔 거래는 그대로예요. 달을 나누는 선만 바뀌어요.</li>
+          <li>쓰던 중에 바꾸면 지난 결산 숫자도 새 기간으로 다시 계산돼요.</li>
+          <li>주차는 시작일부터 7일씩 끊어요 (25일 시작이면 25일~다음 달 1일이 1주차).</li>
+          <li>'1월로 부르기'를 고르면 12/25~12/31 거래는 내년 1월 결산·내년 연간 결산에 들어가요.</li>
+          <li>고정지출은 정한 날짜(예: 매달 5일) 그대로 들어가고, 그 날짜가 속한 달 결산에 잡혀요.</li>
+          <li>카드값 정리·대출 상환표·엑셀로 받기는 달력(1일~말일) 그대로예요.</li>
+        </ul>
+      </details>
+    </div>
+  );
+}
+
 function Categories({ boot, onError, toast, reloadBoot }: P) {
   const [edit, setEdit] = useState<Partial<Category> | null>(null);
   // 머니노트 카테고리: 올해 머니노트에 잡은 이번 달·1년 금액도 같이 보여 줌
   const [mnInfo, setMnInfo] = useState(false); // '머니노트 예산은 머니노트 탭에서' 안내 팝업
   const [mn, setMn] = useState<{ categoryId: string; month: string; amount: number }[]>([]);
   useEffect(() => {
-    api<{ notes: { categoryId: string; month: string; amount: number }[] }>(`/money-notes?year=${boot.today.slice(0, 4)}`)
+    api<{ notes: { categoryId: string; month: string; amount: number }[] }>(`/money-notes?year=${monthOf(boot.today).slice(0, 4)}`)
       .then((r) => setMn(r.notes))
       .catch(() => setMn([]));
   }, [boot.today]);
@@ -152,7 +203,7 @@ function Categories({ boot, onError, toast, reloadBoot }: P) {
               <button className="btn" onClick={() => setMnInfo(false)}>
                 닫기
               </button>
-              <button className="btn main" onClick={() => (window.location.hash = `#/plan?tab=note&year=${boot.today.slice(0, 4)}`)}>
+              <button className="btn main" onClick={() => (window.location.hash = `#/plan?tab=note&year=${monthOf(boot.today).slice(0, 4)}`)}>
                 머니노트로 가기
               </button>
             </div>

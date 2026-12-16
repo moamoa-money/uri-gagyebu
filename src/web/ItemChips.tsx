@@ -1,4 +1,5 @@
 // 거래 적을 때 머니노트 세부 항목 추천 단추 — 누르면 내역에 같은 이름이 들어가서 결산에서 항목별로 맞춰짐
+import { monthOf } from '../shared/dates';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import type { Boot } from './data';
@@ -10,7 +11,7 @@ const FRESH_MS = 10_000;
 
 export function useItemSuggest(boot: Boot, categoryId: string | null, date: string): string[] {
   const cat = boot.categories.find((c) => c.id === categoryId);
-  const year = date.slice(0, 4);
+  const year = monthOf(date).slice(0, 4); // 머니노트 달 = 가계부 달
   const [data, setData] = useState<NotesData | null>(null);
   useEffect(() => {
     if (!cat?.moneynote || !/^\d{4}$/.test(year)) return;
@@ -21,7 +22,7 @@ export function useItemSuggest(boot: Boot, categoryId: string | null, date: stri
     return () => void (on = false);
   }, [cat?.moneynote, year, categoryId]);
   if (!cat?.moneynote || !data) return [];
-  const month = date.slice(0, 7);
+  const month = monthOf(date);
   const mine = data.notes.filter((n) => n.categoryId === categoryId);
   const thisMonth = mine.filter((n) => n.month === month).map((n) => n.title.trim());
   const rest = [...mine.map((n) => n.title.trim()), ...(data.items ?? []).filter((x) => x.categoryId === categoryId).map((x) => x.title.trim())];

@@ -1,6 +1,6 @@
 // 가계부 계산 규칙: 통장 잔액, 달 합계, 예산 판정, 고정지출 자동 입력 날짜
 
-import { dayInMonth, nextMonth } from './dates';
+import { dayInMonth, inMonth, nextMonth } from './dates';
 import type { Account, Category, Group, Recurring, Tx } from './types';
 
 export const won = (n: number) => Math.round(n).toLocaleString('ko-KR');
@@ -57,7 +57,7 @@ export function monthTotals(txs: Tx[], categories: Category[], month: string, ac
   const pocket = new Set(accounts.filter((a) => POCKET_KINDS.includes(a.kind)).map((a) => a.id));
   const sum: Record<Group, number> = { var: 0, fix: 0, spc: 0, inc: 0, sav: 0, inv: 0 };
   for (const t of txs) {
-    if (!t.date.startsWith(month) || !t.categoryId) continue;
+    if (!inMonth(t.date, month) || !t.categoryId) continue;
     const g = grpOf.get(t.categoryId);
     if (!g) continue;
     if ((g === 'sav' || g === 'inv') && t.fromAccount && pocket.has(t.fromAccount)) continue;
@@ -120,7 +120,7 @@ export function budgetLines(
   const grpOf = new Map(categories.map((c) => [c.id, c.grp]));
   const actual = new Map<string, number>();
   for (const t of txs) {
-    if (!t.date.startsWith(month) || !t.categoryId) continue;
+    if (!inMonth(t.date, month) || !t.categoryId) continue;
     const g = grpOf.get(t.categoryId);
     if ((g === 'sav' || g === 'inv') && t.fromAccount && pocket.has(t.fromAccount)) continue; // 저축 통장끼리 옮긴 돈은 빼기
     actual.set(t.categoryId, (actual.get(t.categoryId) ?? 0) + t.amount);

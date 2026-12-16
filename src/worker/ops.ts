@@ -1,6 +1,6 @@
 // 가계부 작업: 화면 API가 부르는 곳
 
-import { addMonths, isDate, isMonth, kstToday, monthOf, nextMonth } from '../shared/dates';
+import { setMonthCfg, addMonths, calMonthOf, daysOfMonth, dayOfMonth, inMonth, isDate, isMonth, kstToday, monthCfg, monthOf, monthRange, nextMonth, normMonthCfg, yearRange } from '../shared/dates';
 import { accountBalances, budgetLines, DEFAULT_CATEGORIES, longCalc, monthTotals, recurringDates, valuedAt , pledgeUp } from '../shared/rules';
 import { ACCOUNT_KINDS, GROUPS, isSpending, type Account, type Category, type Group, type Tx, type User } from '../shared/types';
 import { hashPassword } from './auth';
@@ -32,7 +32,7 @@ const int = (v: unknown, label: string) => {
 
 // ---------- 처음 설치 ----------
 
-export async function setup(env: Env, input: { name: string; password: string; household?: string }) {
+export async function setup(env: Env, input: { name: string; password: string; household?: string; monthStart?: unknown; monthLabel?: unknown }) {
   const name = text(input.name, 30);
   if (!name) throw new UserError('이름을 넣어 주세요.');
   if (String(input.password ?? '').length < 6) throw new UserError('비밀번호는 6자 이상으로 정해 주세요.');
@@ -42,6 +42,7 @@ export async function setup(env: Env, input: { name: string; password: string; h
   const stmts = [
     env.DB.prepare('INSERT INTO users (id, name, pw_hash, pw_salt, role, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(user.id, name, hash, salt, 'owner', now),
     env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').bind('household', text(input.household, 30) || '우리집 가계부'),
+    ...monthCfgStmts(env, normMonthCfg({ start: input.monthStart, label: input.monthLabel })),
     ...DEFAULT_CATEGORIES.map((c, i) =>
       env.DB.prepare('INSERT INTO categories (id, name, grp, icon, emoji, budget, sort, hidden, created_at, moneynote) VALUES (?, ?, ?, ?, ?, 0, ?, 0, ?, ?)').bind(newId(), c.name, c.grp, c.icon, c.icon, i, now, c.moneynote ? 1 : 0),
     ),
@@ -49,6 +50,31 @@ export async function setup(env: Env, input: { name: string; password: string; h
   await env.DB.batch(stmts);
   await log(env, name, 'setup', { household: input.household });
   return user;
+}
+
+// ---------- 한 달 시작일 (가족 공용) ----------
+// settings 'month_start'(1~28) · 'month_label'(end|start). 없으면 1일~말일. 서버는 요청마다 loadMonthCfg로 맞춘다.
+
+function monthCfgStmts(env: Env, c: { start: number; label: string }) {
+  const up = 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value';
+  return [env.DB.prepare(up).bind('month_start', String(c.start)), env.DB.prepare(up).bind('month_label', c.label)];
+}
+
+export async function loadMonthCfg(env: Env) {
+  const rows = await all(env, "SELECT key, value FROM settings WHERE key IN ('month_start', 'month_label')", [], (r) => [String(r.key), String(r.value)] as const);
+  const m = new Map(rows);
+  setMonthCfg({ start: m.get('month_start') ?? 1, label: m.get('month_label') ?? 'end' });
+}
+
+export async function saveMonthCfg(env: Env, user: User, input: { start?: unknown; label?: unknown }) {
+  const s = Number(input.start);
+  if (!Number.isInteger(s) || s < 1 || s > 28) throw new UserError('시작일은 1일부터 28일 사이에서 골라 주세요.');
+  const c = normMonthCfg({ start: s, label: input.label });
+  const before = monthCfg();
+  await env.DB.batch(monthCfgStmts(env, c));
+  setMonthCfg(c);
+  await log(env, user.name, '한 달 시작일', { before, after: c });
+  return { monthCfg: c };
 }
 
 // ---------- 고정지출 자동 입력 ----------
@@ -63,7 +89,7 @@ async function loanAmountFor(env: Env, r: { amount: number; loanAccount?: string
 }
 
 /** 지난번 이후 시작된 달마다 고정 항목 거래를 만든다 (같은 항목·같은 날은 한 번만) */
-export async function runRecurring(env: Env, upToMonth = monthOf(today())) {
+export async function runRecurring(env: Env, upToMonth = calMonthOf(today())) {
   const through = (await getSetting(env, 'recurring_through')) ?? addMonths(upToMonth, -1);
   if (through >= upToMonth) return 0;
   const items = await getRecurring(env);
@@ -100,16 +126,15 @@ export async function nospendView(env: Env, month: string) {
     all(
       env,
       "SELECT t.date AS d, SUM(t.amount) AS s, COUNT(*) AS n FROM transactions t JOIN categories c ON c.id = t.category_id WHERE c.grp IN ('var', 'fix', 'spc') AND t.recurring_id IS NULL AND t.parent_id IS NULL AND t.amount > 0 AND t.date >= ? AND t.date <= ? GROUP BY t.date",
-      [`${m}-01`, `${m}-31`],
+      [monthRange(m).from, monthRange(m).to],
       (r) => ({ date: String(r.d), amount: Number(r.s), count: Number(r.n) }),
     );
   const prev = addMonths(month, -1);
   const [spent, prevSpent] = await Promise.all([spentIn(month), spentIn(prev)]);
   const t = today();
-  const daysIn = (m: string) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate();
-  // 지난 날 수: 이번 달이면 오늘까지, 지난 달이면 전부, 앞으로 올 달이면 0
-  const passed = (m: string) => (m < monthOf(t) ? daysIn(m) : m === monthOf(t) ? Number(t.slice(8, 10)) : 0);
-  return { month, today: t, spent, passedDays: passed(month), prevNoSpend: passed(prev) - prevSpent.length };
+  // 지난 날 수: 이번 달이면 오늘까지, 지난 달이면 전부, 앞으로 올 달이면 0 (한 달 시작일 따름)
+  const passed = (m: string) => (m < monthOf(t) ? daysOfMonth(m) : m === monthOf(t) ? dayOfMonth(t) : 0);
+  return { month, today: t, from: monthRange(month).from, to: monthRange(month).to, spent, passedDays: passed(month), prevNoSpend: passed(prev) - prevSpent.length };
 }
 
 // ---------- 꾸미기 (가족 공용) ----------
@@ -201,7 +226,7 @@ export async function bootstrap(env: Env, user: User) {
   // 처음 시작한 날 = 가장 먼저 만든 가족 계정의 날 (업데이트 안내 창: 설치 전 소식은 안 띄움)
   const firstUser = await first(env, 'SELECT MIN(created_at) AS t FROM users', [], (r) => Number(r.t ?? 0));
   const installedOn = firstUser ? kstToday(firstUser) : null;
-  return { user, users, household: household ?? '우리집 가계부', today: today(), categories, accounts, recurring, groups: GROUPS, accountKinds: ACCOUNT_KINDS, balanceAccounts: pinned ? (JSON.parse(pinned) as string[]) : null, featureLoan, nospendCal, theme: theme ?? 'green', lookStyle: lookStyle === 'soft' ? 'soft' : 'flat', coverVer, stickerVer, homeId: coverVer ? homeId : null, installedOn };
+  return { user, users, household: household ?? '우리집 가계부', today: today(), categories, accounts, recurring, groups: GROUPS, accountKinds: ACCOUNT_KINDS, balanceAccounts: pinned ? (JSON.parse(pinned) as string[]) : null, featureLoan, nospendCal, theme: theme ?? 'green', lookStyle: lookStyle === 'soft' ? 'soft' : 'flat', coverVer, stickerVer, homeId: coverVer ? homeId : null, installedOn, monthCfg: monthCfg() };
 }
 
 // 거래 화면 위 "통장 잔액"에 보일 통장 (사람마다 따로 기억)
@@ -384,7 +409,7 @@ export async function monthView(env: Env, month: string) {
   if (!isMonth(month)) throw new UserError('달은 2026-11 같은 형식이어야 해요.');
   const [categories, txs, budgets, accounts] = await Promise.all([
     getCategories(env),
-    all(env, 'SELECT * FROM transactions WHERE date >= ? AND date <= ?', [`${addMonths(month, -1)}-01`, `${month}-31`], toTx),
+    all(env, 'SELECT * FROM transactions WHERE date >= ? AND date <= ?', [monthRange(addMonths(month, -1)).from, monthRange(month).to], toTx),
     all(env, 'SELECT * FROM budgets WHERE month = ?', [month], (r) => ({ categoryId: String(r.category_id), amount: Number(r.amount) })),
     getAccounts(env),
   ]);
@@ -411,14 +436,14 @@ export async function yearView(env: Env, year: string) {
   if (!/^\d{4}$/.test(year)) throw new UserError('연도는 2026 같은 형식이어야 해요.');
   const [categories, txs, target, accounts] = await Promise.all([
     getCategories(env),
-    all(env, 'SELECT * FROM transactions WHERE date >= ? AND date <= ?', [`${year}-01-01`, `${year}-12-31`], toTx),
+    all(env, 'SELECT * FROM transactions WHERE date >= ? AND date <= ?', [yearRange(year).from, yearRange(year).to], toTx),
     first(env, 'SELECT save_target FROM year_goals WHERE year = ?', [year], (r) => Number(r.save_target)),
     getAccounts(env),
   ]);
   const basis = (await getSetting(env, 'save_basis')) === 'sav_inv' ? 'sav_inv' : 'sav';
   const months = Array.from({ length: 12 }, (_, i) => {
     const m = `${year}-${String(i + 1).padStart(2, '0')}`;
-    return { month: m, count: txs.filter((t) => t.date.startsWith(m)).length, ...monthTotals(txs, categories, m, accounts) };
+    return { month: m, count: txs.filter((t) => inMonth(t.date, m)).length, ...monthTotals(txs, categories, m, accounts) };
   });
   // 누적 실제 저축 = 단기로드맵 '넣을 곳'으로 고른 저축·투자만 (선생님 2026-11-15: 홈·단기로드맵·연간 결산 한 기준. 상환·청약은 빼고 딜 투자는 넣음)
   const savOnly = months.reduce((n, m) => n + m.sav, 0);
@@ -606,7 +631,7 @@ export async function saveRecurring(
   if (!title) throw new UserError('항목 이름을 넣어 주세요.');
   const amount = int(input.amount, '금액');
   const day = Math.min(31, Math.max(1, int(input.day, '날짜')));
-  const start = isMonth(input.startMonth) ? input.startMonth : monthOf(today());
+  const start = isMonth(input.startMonth) ? input.startMonth : calMonthOf(today());
   const end = isMonth(input.endMonth) ? input.endMonth : null;
   const id = input.id || newId();
   const mode = input.mode === 'batch' ? 'batch' : 'auto';
@@ -622,7 +647,7 @@ export async function saveRecurring(
     ]);
   // 새 항목이면 이번 달 몫을 바로 만든다
   if (!input.id) {
-    const m = monthOf(today());
+    const m = calMonthOf(today());
     for (const date of recurringDates({ id, title, categoryId: input.categoryId || null, amount, day, fromAccount: input.fromAccount || null, toAccount: input.toAccount || null, startMonth: start, endMonth: end, active: input.active !== false, memo: '', mode }, m, m))
       await run(
         env,
@@ -792,7 +817,7 @@ export async function pledgesFor(env: Env, month: string) {
   const [pledges, categories, txs, accounts] = await Promise.all([
     all(env, 'SELECT * FROM pledges WHERE month = ? ORDER BY created_at', [month], toPledge),
     getCategories(env),
-    all(env, 'SELECT * FROM transactions WHERE date >= ? AND date <= ?', [`${month}-01`, `${month}-31`], toTx),
+    all(env, 'SELECT * FROM transactions WHERE date >= ? AND date <= ?', [monthRange(month).from, monthRange(month).to], toTx),
     getAccounts(env),
   ]);
   const lines = new Map(budgetLines(txs, categories, month, () => 0, 10, accounts).map((l) => [l.category.id, l.actual]));
@@ -806,7 +831,7 @@ export async function reviewView(env: Env, month: string) {
   const next = addMonths(month, 1);
   const [mv, txs, notes, causes, recurring, thisPledges, nextPledges] = await Promise.all([
     monthView(env, month),
-    all(env, 'SELECT * FROM transactions WHERE date >= ? AND date <= ? ORDER BY amount DESC', [`${month}-01`, `${month}-31`], toTx),
+    all(env, 'SELECT * FROM transactions WHERE date >= ? AND date <= ? ORDER BY amount DESC', [monthRange(month).from, monthRange(month).to], toTx),
     all(env, 'SELECT section, body FROM review_notes WHERE month = ?', [month], (r) => [String(r.section), String(r.body)] as const),
     all(env, 'SELECT category_id, cause, note FROM review_causes WHERE month = ?', [month], (r) => [String(r.category_id), { cause: r.cause ? String(r.cause) : null, note: String(r.note ?? '') }] as const),
     getRecurring(env),
@@ -842,6 +867,8 @@ export async function reviewView(env: Env, month: string) {
     month,
     prev,
     next,
+    from: monthRange(month).from,
+    to: monthRange(month).to,
     done: month < monthOf(today()),
     totals: mv.totals,
     prevTotals: mv.prevTotals,
@@ -933,7 +960,7 @@ export const ASSET_GROUP: Record<string, 'live' | 'save' | 'loan'> = { 은행: '
 /** 그해 1월부터 upto 달까지, 달마다 말일 기준 통장 잔액 (계산만, 저장 안 함) */
 export async function assetsView(env: Env, upto: string) {
   if (!isMonth(upto)) throw new UserError('달은 2026-11 같은 형식이어야 해요.');
-  const [accounts, txs] = await Promise.all([getAccounts(env), all(env, 'SELECT * FROM transactions WHERE date <= ? AND (from_account IS NOT NULL OR to_account IS NOT NULL)', [`${upto}-31`], toTx)]);
+  const [accounts, txs] = await Promise.all([getAccounts(env), all(env, 'SELECT * FROM transactions WHERE date <= ? AND (from_account IS NOT NULL OR to_account IS NOT NULL)', [monthRange(upto).to], toTx)]);
   const months: string[] = [];
   for (let m = `${upto.slice(0, 4)}-01`; m <= upto; m = addMonths(m, 1)) months.push(m);
   const vals = await getValuations(env);
@@ -1134,9 +1161,9 @@ export async function planView(env: Env, year: string) {
   const span = basis === 'avg3' ? 3 : 12; // 예산 기준이어도 수입은 12달 평균
   const thisM = monthOf(today());
   const avgFrom = addMonths(thisM, -span);
-  const winTx = await all(env, 'SELECT * FROM transactions WHERE date >= ? AND date < ?', [`${avgFrom}-01`, `${thisM}-01`], toTx);
+  const winTx = await all(env, 'SELECT * FROM transactions WHERE date >= ? AND date < ?', [monthRange(avgFrom).from, monthRange(thisM).from], toTx);
   const catById = new Map(cats.map((c) => [c.id, c]));
-  const winMonths = Array.from({ length: span }, (_, i) => addMonths(avgFrom, i)).filter((m) => winTx.some((t) => t.date.startsWith(m)));
+  const winMonths = Array.from({ length: span }, (_, i) => addMonths(avgFrom, i)).filter((m) => winTx.some((t) => inMonth(t.date, m)));
   const nM = winMonths.length;
   const incAvg = nM ? Math.round(winMonths.reduce((n, m) => n + monthTotals(winTx, cats, m).inc, 0) / nM) : 0;
   const spendAvg = { fix: 0, var: 0 };
@@ -1229,7 +1256,7 @@ export async function shortRoadmap(env: Env, year: string) {
   if (!/^\d{4}$/.test(year)) throw new UserError('연도는 2026 같은 형식이어야 해요.');
   const [categories, txs, budgets, notes, target, accounts] = await Promise.all([
     getCategories(env),
-    all(env, 'SELECT * FROM transactions WHERE date >= ? AND date <= ?', [`${year}-01-01`, `${year}-12-31`], toTx),
+    all(env, 'SELECT * FROM transactions WHERE date >= ? AND date <= ?', [yearRange(year).from, yearRange(year).to], toTx),
     all(env, 'SELECT category_id, month, amount FROM budgets WHERE month >= ? AND month <= ?', [`${year}-01`, `${year}-12`], (r) => [`${r.category_id}|${r.month}`, Number(r.amount)] as const),
     all(env, 'SELECT category_id, month, SUM(amount) AS s FROM money_notes WHERE month >= ? AND month <= ? GROUP BY category_id, month', [`${year}-01`, `${year}-12`], (r) => [`${r.category_id}|${r.month}`, Number(r.s)] as const),
     first(env, 'SELECT save_target FROM year_goals WHERE year = ?', [year], (r) => Number(r.save_target)),
@@ -1293,7 +1320,7 @@ export async function longRoadmap(env: Env, planYear: string) {
   const versions = await all(env, 'SELECT month, saved_by, saved_at FROM long_roadmap_versions WHERE plan_year = ? ORDER BY month', [year], (r) => ({ month: String(r.month), savedBy: String(r.saved_by ?? ''), savedAt: Number(r.saved_at) }));
   const feedback = Object.fromEntries(await all(env, "SELECT month, body FROM review_notes WHERE section = 'long' AND month >= ? AND month <= ?", [`${year}-01`, `${Number(year) + 1}-12`], (r) => [String(r.month), String(r.body)] as const));
   // 실제 줄: 로드맵 첫해 ~ 올해까지 (직접 적은 값이 있으면 그것, 없으면 고른 통장 잔액 합계 — 올해는 오늘까지)
-  const actuals = plan ? await assetActuals(env, Number(year), Math.min(Number(year) + plan.span - 1, Number(today().slice(0, 4)))) : [];
+  const actuals = plan ? await assetActuals(env, Number(year), Math.min(Number(year) + plan.span - 1, Number(monthOf(today()).slice(0, 4)))) : [];
   const assetAccounts = await all(env, 'SELECT id, name, kind, in_assets FROM accounts WHERE hidden = 0 OR in_assets = 1 ORDER BY sort, name', [], (r) => ({ id: String(r.id), name: String(r.name), kind: String(r.kind), on: Number(r.in_assets) === 1 }));
   const carry = !plan && others.includes(String(Number(year) - 1)) ? await carryPreview(env, Number(year)) : null;
   return { year, plan, years, milestones, planYears: others, rows, notes, versions, feedback, actuals, assetAccounts, carry };
@@ -1436,7 +1463,7 @@ export async function assetActuals(env: Env, fromYear: number, toYear: number) {
   if (toYear < fromYear) return [];
   const [accounts, txs, ids, overrides] = await Promise.all([
     getAccounts(env),
-    all(env, 'SELECT * FROM transactions WHERE date <= ?', [`${toYear}-12-31`], toTx),
+    all(env, 'SELECT * FROM transactions WHERE date <= ?', [yearRange(toYear).to], toTx),
     all(env, 'SELECT id FROM accounts WHERE in_assets = 1', [], (r) => String(r.id)),
     all(env, 'SELECT y, amount FROM asset_actuals WHERE y >= ? AND y <= ?', [fromYear, toYear], (r) => [Number(r.y), Number(r.amount)] as const),
   ]);
@@ -1444,7 +1471,7 @@ export async function assetActuals(env: Env, fromYear: number, toYear: number) {
   const over = new Map(overrides);
   const out: { y: number; auto: number; override: number | null }[] = [];
   const vals = await getValuations(env);
-  const nowMonth = today().slice(0, 7);
+  const nowMonth = monthOf(today());
   for (let y = fromYear; y <= toYear; y++) {
     const bal = withValuations(accounts, txs, vals, `${y}-12` > nowMonth ? nowMonth : `${y}-12`);
     let auto = 0;
@@ -1569,10 +1596,10 @@ async function getValuations(env: Env): Promise<Vals> {
 
 /** 그달 말 통장 잔액, 평가금액을 적어 둔 통장은 평가 기준으로 */
 function withValuations(accounts: Account[], txs: Tx[], vals: Vals, month: string) {
-  const bal = accountBalances(accounts, txs, `${month}-31`);
+  const bal = accountBalances(accounts, txs, monthRange(month).to);
   for (const [id, list] of vals) {
     if (!bal.has(id)) continue;
-    const bookAt = (m: string) => (m === month ? bal.get(id)! : accountBalances(accounts.filter((a) => a.id === id), txs, `${m}-31`).get(id) ?? 0);
+    const bookAt = (m: string) => (m === month ? bal.get(id)! : accountBalances(accounts.filter((a) => a.id === id), txs, monthRange(m).to).get(id) ?? 0);
     bal.set(id, valuedAt(bookAt, list, month).value);
   }
   return bal;
@@ -1581,10 +1608,10 @@ function withValuations(accounts: Account[], txs: Tx[], vals: Vals, month: strin
 /** 평가금액 표: 증권 통장 × 그해 12달 (넣은 돈 · 적은 평가금액) */
 export async function valuationsView(env: Env, year: string) {
   if (!/^\d{4}$/.test(year)) throw new UserError('연도는 2026 같은 형식이어야 해요.');
-  const [accounts, txs, vals] = await Promise.all([getAccounts(env), all(env, 'SELECT * FROM transactions WHERE date <= ? AND (from_account IS NOT NULL OR to_account IS NOT NULL)', [`${year}-12-31`], toTx), getValuations(env)]);
+  const [accounts, txs, vals] = await Promise.all([getAccounts(env), all(env, 'SELECT * FROM transactions WHERE date <= ? AND (from_account IS NOT NULL OR to_account IS NOT NULL)', [yearRange(year).to], toTx), getValuations(env)]);
   const stocks = accounts.filter((a) => a.kind === '증권' && (!a.hidden || vals.has(a.id)));
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
-  const books = months.map((m) => accountBalances(stocks, txs, `${m}-31`));
+  const books = months.map((m) => accountBalances(stocks, txs, monthRange(m).to));
   return {
     year,
     months,
@@ -1702,7 +1729,7 @@ export async function carryLongRoadmap(env: Env, user: User, input: { year?: unk
 
 export async function annualView(env: Env, year: string) {
   if (!/^\d{4}$/.test(year)) throw new UserError('연도는 2026 같은 형식이어야 해요.');
-  const nowMonth = today().slice(0, 7);
+  const nowMonth = monthOf(today());
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).filter((m) => m <= nowMonth);
   // 달마다 결산과 같은 계산 (예산·실제·합계)
   const views = await Promise.all(months.map((m) => monthView(env, m)));

@@ -1,6 +1,6 @@
 // 거래: 검색 · 기간 · 계좌 · 대분류 · 카테고리로 바로 걸러 보기 + 입력(세로 칸)
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { addMonths, lastDay, monthOf, shortDate, weekNo, weekRange } from '../shared/dates';
+import { addMonths, monthCfg, monthOf, monthRange, shortDate, weekNo, weekRange, yearRange } from '../shared/dates';
 import { POCKET_KINDS, won } from '../shared/rules';
 import type { Tx } from '../shared/types';
 import { api } from './api';
@@ -17,8 +17,9 @@ type Period = 'week' | 'lastweek' | 'month' | 'last' | 'year' | 'all' | 'custom'
 export function Transactions({ boot, onError, toast, initial }: { boot: Boot; onError: (e: unknown) => void; toast: Toast; initial?: { account?: string; category?: string; month?: string; grp?: string; day?: string } }) {
   const thisMonth = monthOf(boot.today);
   const [period, setPeriod] = useState<Period>(initial?.month || initial?.day ? 'custom' : 'month');
-  const [from, setFrom] = useState(initial?.day ?? (initial?.month ? `${initial.month}-01` : `${thisMonth}-01`));
-  const [to, setTo] = useState(initial?.day ?? (initial?.month ? `${initial.month}-31` : `${thisMonth}-31`));
+  // 한 달 = 시작일 설정을 따름 (1일 시작이면 1일~말일)
+  const [from, setFrom] = useState(initial?.day ?? monthRange(initial?.month ?? thisMonth).from);
+  const [to, setTo] = useState(initial?.day ?? monthRange(initial?.month ?? thisMonth).to);
   const [q, setQ] = useState('');
   const [account, setAccount] = useState(initial?.account ?? '');
   const [grps, setGrps] = useState<string[]>(initial?.grp ? initial.grp.split(',') : []);
@@ -44,14 +45,11 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
     if (period === 'lastweek') {
       if (thisWeek > 1) return weekRange(thisMonth, thisWeek - 1);
       const pm = addMonths(thisMonth, -1);
-      return weekRange(pm, weekNo(`${pm}-${lastDay(pm)}`));
+      return weekRange(pm, weekNo(monthRange(pm).to));
     }
-    if (period === 'month') return { from: `${thisMonth}-01`, to: `${thisMonth}-31` };
-    if (period === 'last') {
-      const m = addMonths(thisMonth, -1);
-      return { from: `${m}-01`, to: `${m}-31` };
-    }
-    if (period === 'year') return { from: `${thisMonth.slice(0, 4)}-01-01`, to: `${thisMonth.slice(0, 4)}-12-31` };
+    if (period === 'month') return monthRange(thisMonth);
+    if (period === 'last') return monthRange(addMonths(thisMonth, -1));
+    if (period === 'year') return yearRange(thisMonth.slice(0, 4));
     if (period === 'all') return { from: '', to: '' };
     return { from, to };
   }, [period, from, to, thisMonth, boot.today]);
@@ -82,7 +80,7 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
     setCategory('');
   };
 
-  const weekKey = (d: string) => `${d.slice(0, 7)}-${weekNo(d)}`;
+  const weekKey = (d: string) => `${monthOf(d)}-${weekNo(d)}`;
   // 차감은 원래 거래 바로 밑에 보이므로, 원래 거래가 목록에 있으면 그 주로 센다
   const shownDate = (t: Tx) => (t.parentId && t.parentDate && list?.rows.some((p) => p.id === t.parentId) ? t.parentDate : t.date);
   const weeksIn = (rows: Tx[]) => new Set(rows.map((r) => weekKey(shownDate(r)))).size;
@@ -98,7 +96,7 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
       <tr key={'w' + wk} className="weekhead" onClick={() => setOpened((o) => ({ ...o, [wk]: !isOpen }))}>
         <td colSpan={9}>
           <span className="caret">{isOpen ? '▾' : '▸'}</span> <b>{Number(m.slice(5))}월 {w}주차</b>
-          <span className="muted small"> {Number(r.from.slice(8))}일~{Number(r.to.slice(8))}일 · {these.length}건</span>
+          <span className="muted small"> {monthCfg().start === 1 ? `${Number(r.from.slice(8))}일~${Number(r.to.slice(8))}일` : `${Number(r.from.slice(5, 7))}/${Number(r.from.slice(8))}~${Number(r.to.slice(5, 7))}/${Number(r.to.slice(8))}`} · {these.length}건</span>
           <span className="wsum">
             지출 <b>{won(spend)}</b>
             {inc > 0 && (
@@ -214,6 +212,13 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
                 <DateInput className="text sm" value={from} onChange={setFrom} /> 부터
                 <DateInput className="text sm" value={to} onChange={setTo} /> 까지
               </>
+            )}
+            {monthCfg().start !== 1 && (period === 'month' || period === 'last' || period === 'year') && (
+              <span className="period-range">
+                {period === 'year'
+                  ? `${thisMonth.slice(0, 4)}년 · ${shortDate(range.from)} ~ ${shortDate(range.to)}`
+                  : `${Number((period === 'month' ? thisMonth : addMonths(thisMonth, -1)).slice(5))}월 · ${shortDate(range.from)} ~ ${shortDate(range.to)}`}
+              </span>
             )}
             <span className="spacer" />
             <label className="check small">

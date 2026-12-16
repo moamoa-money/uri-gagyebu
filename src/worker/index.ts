@@ -41,7 +41,7 @@ import {
   addMoneyItem,
   saveMoneyItem,
   renameMoneyItem,
-  deleteMoneyItem, deleteMoneyNote, planView, setPlanCell, setPlanBasis, copyMoneyNotes, saveBudgetNote, shortRoadmap, setRoadmapInclude, longRoadmap, setupLongRoadmap, setLongYears, setLongMilestones, saveLongRow, saveLongNote, saveLongVersion, getLongVersion, setAssetActual, setAccountInAssets, loansView, setFeatureLoan, saveLoanSchedule, saveLoanLink, valuationsView, setValuation, batchView, saveBatch, carryLongRoadmap, annualView, saveYearRecord, saveYearNote, setHousehold, resetMemberPassword, setAssetTrendExclude, notionImportStatus, clearNotionImport } from './ops';
+  deleteMoneyItem, deleteMoneyNote, planView, setPlanCell, setPlanBasis, copyMoneyNotes, saveBudgetNote, shortRoadmap, setRoadmapInclude, longRoadmap, setupLongRoadmap, setLongYears, setLongMilestones, saveLongRow, saveLongNote, saveLongVersion, getLongVersion, setAssetActual, setAccountInAssets, loansView, setFeatureLoan, saveLoanSchedule, saveLoanLink, valuationsView, setValuation, batchView, saveBatch, carryLongRoadmap, annualView, saveYearRecord, saveYearNote, setHousehold, resetMemberPassword, setAssetTrendExclude, loadMonthCfg, saveMonthCfg, notionImportStatus, clearNotionImport } from './ops';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers } });
@@ -54,6 +54,7 @@ async function api(request: Request, env: Env): Promise<Response> {
   const body = method === 'GET' ? {} : ((await request.json().catch(() => ({}))) as Record<string, unknown>);
 
   try {
+    await loadMonthCfg(env); // 한 달 시작일 (가족 공용 설정)
     if (path === '/status') {
       const user = await currentUser(env, request);
       return json({ setup: !(await hasUsers(env)), user, names: user ? [] : (await getUsers(env)).map((u) => u.name), upd: user ? (await getSetting(env, 'upd_ok')) !== null : null });
@@ -118,6 +119,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     if (path === '/recurring/batch' && method === 'POST') return json(await saveBatch(env, user, body));
     if (path === '/recurring/batch') return json(await batchView(env, q.get('month') ?? ''));
     if (path === '/users/reset' && method === 'POST') return json(await resetMemberPassword(env, user, body));
+    if (path === '/month-cfg' && method === 'POST') return json(await saveMonthCfg(env, user, body));
     if (path === '/household' && method === 'POST') return json(await setHousehold(env, user, body.name));
     if (path === '/annual') return json(await annualView(env, q.get('year') ?? ''));
     if (path === '/annual/record' && method === 'POST') return json(await saveYearRecord(env, user, body));
@@ -203,6 +205,9 @@ export default {
   },
   // 매일 한 번(한국 시간 자정): 새 달이 시작됐으면 고정지출 거래를 만든다
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
-    if (await (await import('./auth')).hasUsers(env)) await runRecurring(env);
+    if (await (await import('./auth')).hasUsers(env)) {
+      await loadMonthCfg(env);
+      await runRecurring(env);
+    }
   },
 } satisfies ExportedHandler<Env>;

@@ -957,3 +957,19 @@ table.list tr.cut-net td { background: var(--tint); padding-top: 2px; padding-bo
 .setup-steps .on { color: var(--accent); font-weight: 700; }
 .setup-steps .on .stp-n { border-color: var(--accent); }
 .setup-steps .bar { flex: 0 0 24px; width: 24px; height: 1px; background: #d6dbd7; }
+
+/* 한 달 시작일 고르기 (설치 첫 화면·설정) */
+.ms-pick .ms-row { display: flex; align-items: center; gap: 8px; }
+.ms-pick .ms-row select { width: 76px; font-weight: 700; }
+.ms-pick .ms-q { margin: 14px 0 6px; font-weight: 700; }
+.ms-opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 9px 14px; margin: 6px 0; cursor: pointer; color: var(--ink); font-size: inherit; }
+.ms-opt.on { border-color: var(--accent); background: var(--tint, #f3f8f5); }
+.ms-opt .ms-dot { width: 17px; height: 17px; border-radius: 50%; border: 2px solid var(--line); flex: none; }
+.ms-opt.on .ms-dot { border: 6px solid var(--accent); }
+.ms-opt b { min-width: 38px; font-size: 16px; }
+.ms-opt .ms-why { margin-left: auto; }
+.login .ms-opt .ms-why { display: none; }
+.period-range { margin-top: 6px; font-weight: 700; color: var(--accent); font-size: 14.5px; }
+.ns-day.md, .cf-ns-day.md { font-size: 10.5px; letter-spacing: -0.3px; }
+.cf-range { font-weight: 500; font-size: 0.8em; opacity: 0.75; }
+.vform > label.top { align-self: start; padding-top: 7px; }

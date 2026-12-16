@@ -1,4 +1,5 @@
 // ④ 연간 결산 — 한 해 돈 관리 회고(세금 연말정산 아님) + 새해 계획 모아 보기
+import { monthOf } from '../shared/dates';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { leftLabel, man, parseAmount, rateText, won, type MonthTotals , pledgeAmountText } from '../shared/rules';
 import type { Category } from '../shared/types';
@@ -31,7 +32,8 @@ const GROUPS: [string, string[]][] = [
 ];
 
 export function Annual({ boot, onError, toast, go, initialYear, tab }: { boot: Boot; onError: (e: unknown) => void; toast: Toast; go: (h: string) => void; initialYear?: string; tab: 'review' | 'plan' }) {
-  const year = initialYear ?? (Number(boot.today.slice(5, 7)) <= 2 ? String(Number(boot.today.slice(0, 4)) - 1) : boot.today.slice(0, 4));
+  const nowM = monthOf(boot.today);
+  const year = initialYear ?? (Number(nowM.slice(5, 7)) <= 2 ? String(Number(nowM.slice(0, 4)) - 1) : nowM.slice(0, 4));
   const [d, setD] = useState<AnnualData | null>(null);
   const load = useCallback(() => api<AnnualData>(`/annual?year=${year}`).then(setD).catch(onError), [year, onError]);
   useEffect(() => void load(), [load]);

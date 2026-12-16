@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { addMonths, dayInMonth, lastDay } from '../src/shared/dates';
 import { accountBalances, budgetLines, compareMilestones, parseLoanTable, valuedAt, eok, longCalc, man, monthTotals, parseAmount, recurringDates, shortSummary, verdictOf } from '../src/shared/rules';
 import type { Account, Category, Recurring, Tx } from '../src/shared/types';
@@ -217,5 +217,61 @@ describe('주식 평가금액', () => {
   });
   it('뒤 달은 최근 평가금액 + 그 뒤 넣은 돈', () => {
     expect(valuedAt(bookAt, vals, '2026-11').value).toBe(750);
+  });
+});
+
+// ---------- 한 달 시작일 (2026-12-16) ----------
+import { dayOfMonth as _dom, daysOfMonth as _dsm, inMonth as _in, monthOf as _mo, monthRange as _mr, setMonthCfg as _set, weekNo as _wn, weekRange as _wr, yearRange as _yr } from '../src/shared/dates';
+
+describe('한 달 시작일', () => {
+  afterEach(() => _set(null));
+  it('1일 시작이면 지금과 같다', () => {
+    _set({ start: 1, label: 'end' });
+    expect(_mo('2026-12-31')).toBe('2026-12');
+    expect(_mr('2026-02')).toEqual({ from: '2026-02-01', to: '2026-02-28' });
+    expect(_wn('2026-12-29')).toBe(5);
+    expect(_wr('2026-12', 5)).toEqual({ from: '2026-12-29', to: '2026-12-31' });
+    expect(_yr('2026')).toEqual({ from: '2026-01-01', to: '2026-12-31' });
+  });
+  it('25일 시작 · 끝나는 달 이름(1월로 부르기)', () => {
+    _set({ start: 25, label: 'end' });
+    expect(_mo('2026-12-24')).toBe('2026-12');
+    expect(_mo('2026-12-25')).toBe('2027-01');
+    expect(_mr('2027-01')).toEqual({ from: '2026-12-25', to: '2027-01-24' });
+    expect(_mr('2026-03')).toEqual({ from: '2026-02-25', to: '2026-03-24' });
+    expect(_yr('2026')).toEqual({ from: '2025-12-25', to: '2026-12-24' });
+    expect(_in('2026-11-25', '2026-12')).toBe(true);
+    expect(_in('2026-11-24', '2026-12')).toBe(false);
+    expect(_dom('2026-11-25')).toBe(1);
+    expect(_dom('2026-12-16')).toBe(22);
+    expect(_dsm('2026-12')).toBe(30);
+    expect(_wn('2026-12-01')).toBe(1);
+    expect(_wn('2026-12-02')).toBe(2);
+    expect(_wr('2026-12', 1)).toEqual({ from: '2026-11-25', to: '2026-12-01' });
+    expect(_wr('2026-12', 5)).toEqual({ from: '2026-12-23', to: '2026-12-24' });
+  });
+  it('25일 시작 · 시작하는 달 이름(12월로 부르기)', () => {
+    _set({ start: 25, label: 'start' });
+    expect(_mo('2026-12-25')).toBe('2026-12');
+    expect(_mo('2027-01-24')).toBe('2026-12');
+    expect(_mr('2026-12')).toEqual({ from: '2026-12-25', to: '2027-01-24' });
+  });
+  it('모든 날짜가 정확히 한 달에만 들어간다', () => {
+    for (const c of [{ start: 2, label: 'end' }, { start: 15, label: 'start' }, { start: 28, label: 'end' }]) {
+      _set(c);
+      for (let t = Date.UTC(2025, 0, 1); t <= Date.UTC(2028, 11, 31); t += 86400000) {
+        const d = new Date(t).toISOString().slice(0, 10);
+        const m = _mo(d);
+        const r = _mr(m);
+        expect(d >= r.from && d <= r.to).toBe(true);
+        expect(_wn(d)).toBeGreaterThanOrEqual(1);
+        const w = _wr(m, _wn(d));
+        expect(d >= w.from && d <= w.to).toBe(true);
+      }
+    }
+  });
+  it('이상한 값은 1일로', () => {
+    _set({ start: 31, label: 'x' });
+    expect(_mo('2026-12-31')).toBe('2026-12');
   });
 });

@@ -1,7 +1,7 @@
 // 월말 결산: 맨 위 지난달 다짐 줄 + 단계 탭 ① 변동 → ③ 고정 → ④ 수입 → ⑤ 저축·투자 → ⑥ 자산 → ⑦ 다음 달 다짐 → (로드맵) → 카페 이미지
 // 구역마다 기준표(예산·실제·잔액·달성률·지난달·다음 달 예산) + 넘친 항목 원인 하나 + 피드백(필수)
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { addMonths, monthLabel, monthOf, shortDate } from '../shared/dates';
+import { addMonths, dayOfMonth, monthCfg, monthLabel, monthOf, rangeText, shortDate } from '../shared/dates';
 import { eok, leftLabel, longCalc, parseAmount, pledgeAmountText, pledgeUp, rateText, verdictText, won, type BudgetLine, type MonthTotals } from '../shared/rules';
 import { type Group, type Recurring, type Tx } from '../shared/types';
 import { api } from './api';
@@ -69,7 +69,8 @@ const CAUSE_HINT: Record<string, string> = {
 };
 
 const pct = (r: number | null) => (r === null ? '—' : `${Math.round(r * 100)}%`);
-const defaultMonth = (today: string) => (Number(today.slice(8)) <= 10 ? addMonths(monthOf(today), -1) : monthOf(today));
+// 한 달이 시작하고 10일 동안은 끝난 달(지난달) 결산을 먼저 — 시작일 설정을 따름
+const defaultMonth = (today: string) => (dayOfMonth(today) <= 10 ? addMonths(monthOf(today), -1) : monthOf(today));
 
 export function Review({ boot, onError, toast, go, initialMonth }: { boot: Boot; onError: (e: unknown) => void; toast: Toast; go: (h: string) => void; initialMonth?: string }) {
   const [month, setMonth] = useState(initialMonth ?? defaultMonth(boot.today));
@@ -96,6 +97,7 @@ export function Review({ boot, onError, toast, go, initialMonth }: { boot: Boot;
         <button className="btn sm" onClick={() => setMonth(addMonths(month, 1))}>
           ▶
         </button>
+        {monthCfg().start !== 1 && <span className="muted">{rangeText(month)}</span>}
         {!d.done && <span className="tag">아직 진행 중인 달이에요</span>}
       </div>
       <NextMoneyNote d={d} boot={boot} go={go} onError={onError} reload={load} />
@@ -1306,7 +1308,7 @@ function CafeImage({ d, boot, filled, toast, onError }: { d: ReviewData; boot: B
       <div className="cf-wrap">
         <div className={`cf ${prefs.layout}`} ref={ref}>
           <div className="cf-title">
-            <b>{d.month.slice(0, 4)}년 {m}월 가계부 결산</b>
+            <b>{d.month.slice(0, 4)}년 {m}월 가계부 결산{monthCfg().start !== 1 && <small className="cf-range"> ({rangeText(d.month)})</small>}</b>
             <span>
               {boot.household}
               {sticker && <img className="cf-sticker" src={sticker} alt="" />}

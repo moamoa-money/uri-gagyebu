@@ -10,6 +10,13 @@ export interface News {
 
 export const NEWS: News[] = [
   {
+    id: '2026-12-16-month-start',
+    date: '2026-12-16',
+    title: '한 달 시작일 고르기',
+    body: "월급날이 25일처럼 1일이 아니면, 설정 › '한 달 시작일'에서 25일~다음 달 24일을 한 달로. 그 기간을 몇 월로 부를지도 고르기. 거래·결산·예산·홈이 모두 그 기간으로 묶임. 1일 그대로 쓰면 바뀌는 것 없음.",
+    link: { href: '#/settings?tab=month', text: '한 달 시작일 열기' },
+  },
+  {
     id: '2026-12-13-quick-excl',
     date: '2026-12-13',
     title: '휴대폰 빠른 입력에서도 가계부 제외',

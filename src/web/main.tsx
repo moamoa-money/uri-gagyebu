@@ -18,6 +18,8 @@ document.addEventListener('paste', (e) => {
 import { Accounts } from './Accounts';
 import { api, NeedLogin } from './api';
 import type { Boot } from './data';
+import { kstToday, setMonthCfg } from '../shared/dates';
+import { MonthStartPicker } from './MonthStart';
 import { Home } from './Home';
 import { Review } from './Review';
 import { Plan } from './Plan';
@@ -130,12 +132,14 @@ function Login({ status, onOk }: { status: Status; onOk: () => void }) {
   const [name, setName] = useState(status.names[0] ?? '');
   const [password, setPassword] = useState('');
   const [household, setHousehold] = useState('우리집 가계부');
+  const [monthStart, setMonthStart] = useState(1);
+  const [monthLabel, setMonthLabel] = useState<'end' | 'start'>('end');
   const [err, setErr] = useState('');
   const [recover, setRecover] = useState(false);
   async function submit() {
     setErr('');
     try {
-      await api(status.setup ? '/setup' : '/login', { name, password, household });
+      await api(status.setup ? '/setup' : '/login', status.setup ? { name, password, household, monthStart, monthLabel } : { name, password });
       onOk();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -168,6 +172,12 @@ function Login({ status, onOk }: { status: Status; onOk: () => void }) {
         )}
         <label>비밀번호</label>
         <input className="text" type="password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()} placeholder={status.setup ? '6자 이상' : ''} />
+        {status.setup && (
+          <>
+            <label className="top">한 달 시작일</label>
+            <MonthStartPicker today={kstToday()} start={monthStart} label={monthLabel} onChange={(s, l) => (setMonthStart(s), setMonthLabel(l))} />
+          </>
+        )}
         <label />
         <button className="btn main" onClick={submit}>
           {status.setup ? '다음' : '들어가기'}
@@ -211,6 +221,7 @@ function App() {
         localStorage.setItem('gb_theme', b.theme ?? 'green');
         document.documentElement.dataset.look = b.lookStyle ?? 'flat';
         localStorage.setItem('gb_look', b.lookStyle ?? 'flat');
+        setMonthCfg(b.monthCfg); // 한 달 시작일 — 화면들이 달을 셀 때 씀 (setBoot보다 먼저)
         setBoot(b);
       })
       .catch((e) => (e instanceof NeedLogin ? setStatus((s) => (s ? { ...s, user: null } : s)) : toast(String(e))));
@@ -249,7 +260,7 @@ function App() {
   else if (path.startsWith('/roadmap')) body = <Roadmap key={qs ?? ''} boot={boot} onError={onError} toast={toast} go={go} tab={params.get('tab') === 'long' ? 'long' : 'short'} initialYear={params.get('year') ?? undefined} />;
   else if (path.startsWith('/review')) body = <Review key={qs ?? ''} boot={boot} onError={onError} toast={toast} go={go} initialMonth={params.get('month') ?? undefined} />;
   else if (path.startsWith('/accounts')) body = <Accounts boot={boot} onError={onError} toast={toast} go={go} reloadBoot={loadBoot} />;
-  else if (path.startsWith('/settings')) body = <Settings boot={boot} onError={onError} toast={toast} reloadBoot={loadBoot} />;
+  else if (path.startsWith('/settings')) body = <Settings key={qs ?? ''} boot={boot} onError={onError} toast={toast} reloadBoot={loadBoot} initialTab={params.get('tab') ?? undefined} />;
   else body = <Home boot={boot} onError={onError} toast={toast} go={go} />;
 
   const on = (p: string) => (p === '/' ? path === '/' || path === '' : path.startsWith(p)) ? 'on' : '';

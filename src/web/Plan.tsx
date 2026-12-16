@@ -1,6 +1,7 @@
 // 머니플랜 · 머니노트 (한 메뉴, 탭 두 개)
 // 머니노트: 내년 특별지출을 달마다 적기 → 1년 총액을 미리 떼어 둘(모을) 돈으로
 // 머니플랜: 달마다 수입 − 고정 − 변동 − 특별(머니노트) = 목표 저축. 금액은 러프하게 만 원 단위로 보여 줌
+import { monthOf } from '../shared/dates';
 import { useCallback, useEffect, useState } from 'react';
 import { won } from '../shared/rules';
 import { api } from './api';
@@ -20,7 +21,7 @@ export const roughMan = (n: number) => {
 
 export function Plan({ boot, onError, toast, go, tab, initial, reloadBoot }: { boot: Boot; onError: (e: unknown) => void; toast: Toast; go: (h: string) => void; tab: 'note' | 'plan'; initial?: { year?: string; month?: string; category?: string }; reloadBoot?: () => void }) {
   // 처음 열면 올해 (선생님 2026-11-19: 11월부터 내년이 열리던 것 → 올해로)
-  const year = initial?.year ?? boot.today.slice(0, 4);
+  const year = initial?.year ?? monthOf(boot.today).slice(0, 4);
   return (
     <div>
       <div className="tabs">

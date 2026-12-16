@@ -2,7 +2,7 @@
 // 금액은 만 원 단위. 카페 이미지 2(단기로드맵)도 여기서 만든다.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { man, parseAmount, shortSummary, won, type ShortRow } from '../shared/rules';
-import { addMonths } from '../shared/dates';
+import { addMonths, monthOf } from '../shared/dates';
 import { api } from './api';
 import type { Boot, Toast } from './data';
 import { Feedback } from './Review';
@@ -17,7 +17,10 @@ export interface ShortData {
 }
 
 /** 실제를 몇 월까지 보여 줄지: 올해면 이번 달까지, 지난해면 12월까지, 내년이면 0 */
-export const uptoOf = (year: string, today: string) => (year < today.slice(0, 4) ? 12 : year > today.slice(0, 4) ? 0 : Number(today.slice(5, 7)));
+export const uptoOf = (year: string, today: string) => {
+  const t = monthOf(today); // 가계부 달 (한 달 시작일 따름)
+  return year < t.slice(0, 4) ? 12 : year > t.slice(0, 4) ? 0 : Number(t.slice(5, 7));
+};
 
 /** 단기로드맵에 넣기로 고른 곳만 */
 export const inRows = (d: ShortData) => d.rows.filter((r) => r.included);
@@ -25,7 +28,7 @@ const rate = (r: number | null) => (r === null ? '' : `${Math.round(r * 100)}%`)
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${man(Math.abs(n))}`;
 
 export function Roadmap({ boot, onError, toast, go, tab, initialYear }: { boot: Boot; onError: (e: unknown) => void; toast: Toast; go: (h: string) => void; tab: 'short' | 'long'; initialYear?: string }) {
-  const year = initialYear ?? boot.today.slice(0, 4);
+  const year = initialYear ?? monthOf(boot.today).slice(0, 4);
   return (
     <div>
       <div className="tabs">
@@ -434,10 +437,10 @@ export function CafeOptions({ p, money = true }: { p: ReturnType<typeof useCafeP
 
 /** 로드맵 기준 달 기본값: 올해면 지난달(지난달 결산을 이번 달에 하니까), 지난해면 12월, 내년이면 1월 */
 export function defaultRoadmapMonth(year: string, today: string) {
-  const ty = today.slice(0, 4);
+  const m = monthOf(today);
+  const ty = m.slice(0, 4);
   if (year < ty) return `${year}-12`;
   if (year > ty) return `${year}-01`;
-  const m = today.slice(0, 7);
   return m.endsWith('-01') ? m : addMonths(m, -1);
 }
 

@@ -1,5 +1,6 @@
 // 머니노트: 해마다 오는 지출(재산세·명절·생일·여행·계절 옷…)을 1년 × 12달 표에 미리 적어 두는 곳.
 // 적어 둔 달은 그 합이 그 카테고리의 그달 예산이 된다 (안 적은 달은 그달 예산·기본 예산). 한 칸에 여러 줄(예: 추석 양가 40만 + 엄마 생일 10만).
+import { monthOf } from '../shared/dates';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { parseAmount, won } from '../shared/rules';
 import { api } from './api';
@@ -28,7 +29,7 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0
 let cellClip: { text: string; notes: { title: string; amount: number }[] } | null = null; // 표에서 복사해 둔 칸
 
 export function MoneyNote({ boot, onError, toast, go, initial, embedded = false, reloadBoot }: { boot: Boot; onError: (e: unknown) => void; toast: Toast; go: (h: string) => void; initial?: { year?: string; month?: string; category?: string }; embedded?: boolean; reloadBoot?: () => void }) {
-  const year = initial?.year ?? boot.today.slice(0, 4);
+  const year = initial?.year ?? monthOf(boot.today).slice(0, 4);
   const setYear = (y: string) => go(`#/plan?tab=note&year=${y}`);
   const [d, setD] = useState<Data | null>(null);
   const [sel, setSel] = useState<{ categoryId: string; month: string } | null>(initial?.month && initial?.category ? { categoryId: initial.category, month: initial.month } : null);
@@ -198,7 +199,7 @@ export function MoneyNote({ boot, onError, toast, go, initial, embedded = false,
   const cellSum = (cid: string, m: string) => notesOf(cid, m).reduce((n, x) => n + x.amount, 0);
   const monthSum = (m: string) => cats.reduce((n, c) => n + cellSum(c.id, m), 0);
   const yearSum = MONTHS.reduce((n, m) => n + monthSum(m), 0);
-  const thisMonth = boot.today.slice(0, 7);
+  const thisMonth = monthOf(boot.today);
 
   return (
     <div>

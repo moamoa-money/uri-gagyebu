@@ -1,6 +1,6 @@
 // 홈: 이번 달 숫자, 예산 주의 카테고리, 빠른 입력
 import { useCallback, useEffect, useState } from 'react';
-import { addMonths, monthLabel, monthOf } from '../shared/dates';
+import { addMonths, monthCfg, monthLabel, monthOf, rangeText } from '../shared/dates';
 import { parseAmount, rateText, won, type BudgetLine, type MonthTotals, leftLabel, LEFT_HINT , pledgeAmountText } from '../shared/rules';
 import { isSpending } from '../shared/types';
 import { NoSpendCard } from './NoSpend';
@@ -165,7 +165,9 @@ export function Home({ boot, onError, toast, go }: { boot: Boot; onError: (e: un
           <button className="btn sm" onClick={() => setMonth(addMonths(month, 1))}>
             ▶
           </button>
-          {isNow && <span className="muted">{Number(boot.today.slice(8))}일까지</span>}
+          {monthCfg().start === 1
+            ? isNow && <span className="muted">{Number(boot.today.slice(8))}일까지</span>
+            : <span className="muted">{rangeText(month)}{isNow && ` · ${Number(boot.today.slice(5, 7))}/${Number(boot.today.slice(8))}까지`}</span>}
           <span className="spacer" />
           <span className="muted small">
             단위 원 · 저축률 {t.saveRate === null ? '-' : `${(t.saveRate * 100).toFixed(1)}%`} · 지난달 지출 {won(d.prevTotals.spending)}

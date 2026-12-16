@@ -1,4 +1,5 @@
 // 주식 평가금액: 증권 통장마다 달마다 평가금액 한 칸 (거래는 안 건드림). 넣은 돈과 평가손익을 옆에
+import { monthOf } from '../shared/dates';
 import { Fragment, useCallback, useEffect, useState, useRef } from 'react';
 import { parseAmount, won } from '../shared/rules';
 import { api } from './api';
@@ -11,7 +12,7 @@ interface ValData {
 }
 
 export function Valuations({ boot, onError, toast }: { boot: Boot; onError: (e: unknown) => void; toast: Toast }) {
-  const [year, setYear] = useState(boot.today.slice(0, 4));
+  const [year, setYear] = useState(monthOf(boot.today).slice(0, 4));
   const [d, setD] = useState<ValData | null>(null);
   const load = useCallback(() => api<ValData>(`/valuations?year=${year}`).then(setD).catch(onError), [year, onError]);
   useEffect(() => void load(), [load]);
@@ -23,7 +24,7 @@ export function Valuations({ boot, onError, toast }: { boot: Boot; onError: (e: 
     if (box && cur) box.scrollLeft = Math.max(0, cur.offsetLeft + cur.offsetWidth - box.clientWidth + 40);
   }, [d]);
   if (!d || d.accounts.length === 0) return null;
-  const thisMonth = boot.today.slice(0, 7);
+  const thisMonth = monthOf(boot.today);
   async function save(accountId: string, month: string, text: string, before: number | undefined) {
     const n = text.trim() === '' ? null : parseAmount(text);
     if ((n ?? undefined) === before) return;

@@ -18,6 +18,7 @@ export interface Boot {
   coverVer?: string | null;
   stickerVer?: string | null;
   homeId?: string | null;
+  monthCfg?: { start: number; label: 'end' | 'start' }; // 한 달 시작일 (가족 공용)
   installedOn?: string | null; // 가계부를 처음 시작한 날(KST) — 이보다 오래된 업데이트 소식은 안 띄움
 }
 export type AccountWithBalance = Account & { balance: number };
