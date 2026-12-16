@@ -152,8 +152,8 @@
       if (r.status === 404) {
         st.className = 'off';
         // 앱 주소 uri-gagyebu.○○○.workers.dev 의 ○○○(클라우드플레어 아이디)를 GitHub 아이디로 넣는 실수가 흔해서 알아봄
-        // (두 아이디가 우연히 같은 분은 저장소가 있어서 여기까지 안 옴)
-        if (cfId && id.toLowerCase() === cfId) {
+        // 파일이 없는 것만으론 모름 → 저장소 자체가 없을 때만 실수로 봄 (두 아이디가 같은 분은 저장소가 있음)
+        if (cfId && id.toLowerCase() === cfId && (await fetch(`https://api.github.com/repos/${id}/${repo}`)).status === 404) {
           st.innerHTML = '이건 가계부 주소 속 아이디(Cloudflare 아이디)예요. 여기에는 <b>GitHub 아이디</b>를 넣어 주세요.<br><span class="muted">GitHub 아이디 확인: <a href="https://github.com" target="_blank" rel="noreferrer">github.com</a> 첫 화면 <b>Welcome to GitHub, ○○○</b> 의 ○○○</span>';
           $('go').disabled = true; $('steps').style.display = 'none';
           return;
