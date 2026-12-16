@@ -174,7 +174,7 @@ function Login({ status, onOk }: { status: Status; onOk: () => void }) {
         <input className="text" type="password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()} placeholder={status.setup ? '6자 이상' : ''} />
         {status.setup && (
           <>
-            <label className="top">한 달 시작일</label>
+            <label className="ms-label">한 달 시작일</label>
             <MonthStartPicker today={kstToday()} start={monthStart} label={monthLabel} onChange={(s, l) => (setMonthStart(s), setMonthLabel(l))} />
           </>
         )}

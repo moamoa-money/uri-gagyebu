@@ -972,4 +972,4 @@ table.list tr.cut-net td { background: var(--tint); padding-top: 2px; padding-bo
 .period-range { margin-top: 6px; font-weight: 700; color: var(--accent); font-size: 14.5px; }
 .ns-day.md, .cf-ns-day.md { font-size: 10.5px; letter-spacing: -0.3px; }
 .cf-range { font-weight: 500; font-size: 0.8em; opacity: 0.75; }
-.vform > label.top { align-self: start; padding-top: 7px; }
+.vform > label.ms-label { align-self: start; padding-top: 7px; }
