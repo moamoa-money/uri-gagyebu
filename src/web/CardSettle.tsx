@@ -1,5 +1,5 @@
 // 카드값 정리: 신용카드를 체크카드처럼 쓰는 집 — 말일에 그달 카드 사용을 확인하고, 가계부 돈으로 낼 만큼 공과금에서 카드로 옮김.
-// 용돈·나눠 낸 몫은 지우지 않고 카테고리만 비워 두면(출금만) 카드 사용 합계가 카드 앱 이용 내역과 늘 같고, 여기서 '가계부 외 지출'로 따로 보임.
+// 남의 몫·돌려받은 돈은 차감으로(2026-12-17 가계부 제외 입력 없앰). 예전에 카테고리를 비워 둔 줄(출금만)은 '가계부 외 지출'로 그대로 계산·표시.
 import { useCallback, useEffect, useState } from 'react';
 import { parseAmount, won } from '../shared/rules';
 import type { Tx } from '../shared/types';
@@ -95,11 +95,13 @@ export function CardSettle({ boot, card, accounts, onError, toast, onMoved }: { 
               {diff !== null && (diff === 0 ? <span className="good">✓ 같아요</span> : <span className="bad">{diff > 0 ? `카드 앱이 ${won(diff)}원 많아요` : `가계부가 ${won(-diff)}원 많아요`}</span>)}
             </td>
           </tr>
-          <tr>
-            <td>가계부 외 지출</td>
-            <td className="r">{won(outsideSum)}</td>
-            <td className="muted small">{outsideIn > 0 ? `이 중 ${won(outsideIn)}원은 이미 들어왔어요` : ''}</td>
-          </tr>
+          {outside.length > 0 && (
+            <tr>
+              <td>가계부 외 지출</td>
+              <td className="r">{won(outsideSum)}</td>
+              <td className="muted small">{outsideIn > 0 ? `이 중 ${won(outsideIn)}원은 이미 들어왔어요` : ''}</td>
+            </tr>
+          )}
           {outside.length > 0 && (
             <tr>
               <td colSpan={3} className="settle-out">
@@ -183,19 +185,18 @@ export function CardSettle({ boot, card, accounts, onError, toast, onMoved }: { 
       )}
 
       <details className="help">
-        <summary>가계부 외 지출이란?</summary>
-        <p>카드로 긁었지만 집안 돈으로 내지 않는 지출이에요. 전부 제외는 거래 화면에서 체크하고 [가계부에서 제외], 일부만 제외는 거래 창의 '가계부 제외' 칸에 금액을 넣어요. 카테고리만 빠지고, 카드 기록과 금액은 그대로 남아요. 카테고리가 없으니 지출 합계와 예산에는 잡히지 않아요.</p>
+        <summary>남의 몫·돌려받은 돈은?</summary>
+        <p>차감으로 적기. 카드로 낸 거래를 눌러 '＋ 차감 추가' → 돈이 들어온 날짜·통장 고르기. 이 카드로 들어왔으면 위 '차감으로 카드에 들어온 돈'에 나오고 옮길 돈이 그만큼 줄어듦.</p>
         <p>
-          <b>예) 동생과 실리콘 장갑 27,900원을 반씩 나눠 샀을 때</b>
-          <br />① 거래를 27,900원으로 적고, '가계부 제외' 칸에 동생 몫 13,950원을 넣어 저장
-          <br />② 앱이 내 몫 13,950원(생활필수품)과 동생 몫 13,950원(카테고리 없음)으로 나눠 저장해요
-          <br />③ 카드 쓴 돈은 27,900원 그대로라 카드 앱과 맞고, 지출 합계에는 내 몫 13,950원만 잡혀요
-          <br />④ 동생 몫 13,950원은 여기 '가계부 외 지출'에 나오고, 공과금에서 옮길 돈에서도 빠져요
+          <b>예) 밥값 50,000원을 이 카드로 내고, 친구가 25,000원을 보냄</b>
+          <br />① 외식 50,000원 그대로 두고 '＋ 차감 추가' 25,000원
+          <br />② 카드 쓴 돈은 50,000원 그대로라 카드 앱과 맞음
+          <br />③ 외식 합계·예산에는 실제 부담 25,000원만
         </p>
       </details>
       <details className="help">
         <summary>카드값 정리란?</summary>
-        <p>그달 카드 쓴 돈을 카드 앱 이용 내역(그달 1일~말일) 합계와 맞춰 보고, 가계부 외 지출을 뺀 만큼 공과금에서 카드로 옮기기.</p>
+        <p>그달 카드 쓴 돈을 카드 앱 이용 내역(그달 1일~말일) 합계와 맞춰 보고, 카드에 남은 갚을 돈만큼 공과금에서 카드로 옮기기. 차감으로 카드에 들어온 돈은 이미 빠져 있음.</p>
       </details>
     </div>
   );

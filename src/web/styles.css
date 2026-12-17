@@ -928,13 +928,6 @@ table.list tr.cut-net td { background: var(--tint); padding-top: 2px; padding-bo
 .cut-item .x { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 16px; margin-left: 6px; }
 .cut-sum { color: var(--accent); font-size: 14px; margin: 2px 0 8px; }
 .cut-form { border: 1.5px solid var(--accent); border-radius: 12px; padding: 10px 12px; margin: 6px 0 8px; }
-/* 휴대폰 빠른 입력: 가계부 제외 칸 (지출일 때만) */
-.q-excl { display: flex; flex-direction: column; gap: 4px; }
-.q-excl label { display: flex; flex-direction: column; gap: 3px; }
-.q-excl small { color: var(--muted); }
-.q-excl-in { display: flex; align-items: center; gap: 6px; }
-.q-excl-in .text { font-size: 16px; padding: 10px; width: 50%; text-align: right; box-sizing: border-box; }
-.q-excl .help { margin-top: 2px; }
 /* 업데이트 안내 창 */
 .side-col.as-modal.news-modal { z-index: 120; }
 .side-col.as-modal > .card.news-pop { width: min(460px, 100%); border-radius: 18px; padding: 22px 22px 18px; }

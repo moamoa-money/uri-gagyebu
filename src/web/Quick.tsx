@@ -25,7 +25,6 @@ export function Quick({ boot, onError, toast, go, embedded = false, onSaved }: {
   const [amount, setAmount] = useState('');
   const [title, setTitle] = useState('');
   const [memo, setMemo] = useState('');
-  const [excl, setExcl] = useState(''); // 가계부 제외 금액 (PC 거래 창과 같은 규칙)
   const [kind, setKind] = useState<Kind>(() => (mem('kind', 'var') as Kind));
   const [categoryId, setCategoryId] = useState(() => mem('cat'));
   const [from, setFrom] = useState(() => mem('from'));
@@ -70,15 +69,10 @@ export function Quick({ boot, onError, toast, go, embedded = false, onSaved }: {
       if (fromOn && !from) return onError(new Error('어디서 나간 돈인지 통장·카드를 골라 주세요.'));
       if (toOn && !to) return onError(new Error('어디로 들어간 돈인지 통장을 골라 주세요.'));
     }
-    const ex = isSpending(kind) ? parseAmount(excl) ?? 0 : 0;
-    if (ex > n) return onError(new Error('제외할 금액이 전체 금액보다 커요.'));
     setBusy(true);
     try {
-      // 전부 제외면 카테고리 없이 한 줄, 일부 제외면 내 몫(카테고리) + 제외 몫(카테고리 없음) 두 줄 — TxForm과 같음
-      const all = ex > 0 && ex === n;
       const name = title.trim() || (kind === 'transfer' ? '' : catName(categoryId));
-      await api('/tx', { date, title: name, amount: all ? n : n - ex, categoryId: kind === 'transfer' || all ? null : categoryId || null, fromAccount: fromOn ? from || null : null, toAccount: toOn && !all ? to || null : null, memo: memo.trim() });
-      if (ex > 0 && !all) await api('/tx', { date, amount: ex, categoryId: null, fromAccount: from, toAccount: null, title: `${name} (가계부 제외)`, memo: memo.trim(), unnecessary: false });
+      await api('/tx', { date, title: name, amount: n, categoryId: kind === 'transfer' ? null : categoryId || null, fromAccount: fromOn ? from || null : null, toAccount: toOn ? to || null : null, memo: memo.trim() });
       keep('kind', kind);
       keep('cat', categoryId);
       if (fromOn) keep('from', from);
@@ -87,7 +81,6 @@ export function Quick({ boot, onError, toast, go, embedded = false, onSaved }: {
       setAmount('');
       setTitle('');
       setMemo('');
-      setExcl('');
       setDate(boot.today);
       loadRecent();
       onSaved?.();
@@ -169,25 +162,6 @@ export function Quick({ boot, onError, toast, go, embedded = false, onSaved }: {
         </label>
       </div>
 
-      {isSpending(kind) && (
-        <div className="q-excl">
-          <label>
-            <small>가계부 제외</small>
-            <span className="q-excl-in">
-              <input className="text" inputMode="numeric" placeholder="0" value={excl} onChange={(e) => { const v = parseAmount(e.target.value); setExcl(v === null ? '' : won(v)); }} />
-              <span>원</span>
-            </span>
-          </label>
-          {(() => {
-            const n = parseAmount(amount) ?? 0, ex = parseAmount(excl) ?? 0;
-            return ex > 0 && n > 0 ? <div className="muted small">{ex >= n ? '전부 가계부 외 지출' : `내 몫 ${won(n - ex)}원 + 가계부 외 ${won(ex)}원`}</div> : null;
-          })()}
-          <details className="help">
-            <summary>가계부 제외란?</summary>
-            <p>이 중 집안 돈으로 내지 않는 금액. 예: 동생과 실리콘 장갑 27,900원을 반씩 나눠 샀으면 13,950원을 넣기 → 저장하면 내 몫 13,950원(카테고리 그대로)과 동생 몫 13,950원(카테고리 없음) 두 줄로 나뉘어요. 카드 기록은 27,900원 그대로라 카드 앱과 맞아요.</p>
-          </details>
-        </div>
-      )}
 
       <input className="text q-memo" placeholder="메모 (선택)" value={memo} onChange={(e) => setMemo(e.target.value)} />
 

@@ -110,22 +110,6 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
     );
   }
 
-  // 체크한 지출을 가계부 외 지출(카테고리 없는 출금만)으로: 용돈으로 갚을 것·남의 몫. 카드에서 나간 금액은 그대로라 카드 앱과 계속 맞음
-  async function toOutside(rows: Tx[]) {
-    const these = rows.filter((t) => t.categoryId && t.fromAccount && !t.toAccount && !t.parentId);
-    const sum = these.reduce((n, t) => n + t.amount, 0);
-    const list = these.map((t) => `· ${t.title} ${won(t.amount)}원`).join('\n');
-    if (!confirm(`이 ${these.length}건(${won(sum)}원)을 가계부에서 제외할까요? (가계부 외 지출)\n카테고리만 빠지고, 카드·통장 기록과 금액은 그대로예요.\n\n${list}`)) return;
-    try {
-      for (const t of these) await api('/tx', { ...t, categoryId: null, toAccount: null });
-      toast(`${these.length}건을 가계부에서 제외했어요`);
-      setPicked(new Set());
-      load();
-    } catch (e) {
-      onError(e);
-    }
-  }
-
   async function openTx(t: Tx) {
     if (!t.parentId) return setEditing(t);
     const p = list?.rows.find((x) => x.id === t.parentId);
@@ -406,11 +390,6 @@ export function Transactions({ boot, onError, toast, initial }: { boot: Boot; on
             <button className="btn" onClick={() => navigator.clipboard?.writeText(String(total)).then(() => toast('금액을 복사했어요'))}>
               금액 복사
             </button>
-            {rows.some((t) => t.categoryId && t.fromAccount && !t.toAccount && !t.parentId) && (
-              <button className="btn" onClick={() => toOutside(rows)} title="카테고리만 빼요. 카드·통장 기록과 금액은 그대로">
-                가계부에서 제외
-              </button>
-            )}
             <button className="btn" onClick={() => setPicked(new Set())} title="거래는 그대로, 체크 표시만 풀어요">
               체크 모두 풀기
             </button>
